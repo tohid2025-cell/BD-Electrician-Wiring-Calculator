@@ -1,0 +1,323 @@
+package com.example
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ElectricBolt
+import androidx.compose.material.icons.filled.FormatListBulleted
+import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.TableChart
+import androidx.compose.material.icons.outlined.FormatListBulleted
+import androidx.compose.material.icons.outlined.MenuBook
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.TableChart
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.ui.theme.WireGuideTheme
+import com.example.wiring.model.LoadItem
+import com.example.wiring.ui.AppStrings
+import com.example.wiring.ui.AppTab
+import com.example.wiring.ui.WiringViewModel
+import com.example.wiring.ui.components.LanguageTogglePill
+import com.example.wiring.ui.components.LoadEditorBottomSheet
+import com.example.wiring.ui.components.UpdateAvailableDialog
+import com.example.wiring.ui.screens.GuideScreen
+import com.example.wiring.ui.screens.LoadsScreen
+import com.example.wiring.ui.screens.MoreScreen
+import com.example.wiring.ui.screens.PlanScreen
+
+class MainActivity : ComponentActivity() {
+    private val viewModel: WiringViewModel by viewModels()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent {
+            WireGuideTheme {
+                WireGuideApp(viewModel = viewModel)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun WireGuideApp(viewModel: WiringViewModel) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val lang = state.language
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    var showLoadSheet by remember { mutableStateOf(false) }
+    var editingLoad by remember { mutableStateOf<LoadItem?>(null) }
+
+    // Back press on secondary tabs returns to Loads tab first
+    BackHandler(enabled = state.selectedTab != AppTab.LOADS) {
+        viewModel.selectTab(AppTab.LOADS)
+    }
+
+    LaunchedEffect(state.statusBanner) {
+        val msg = state.statusBanner
+        if (msg != null) {
+            snackbarHostState.showSnackbar(msg)
+            viewModel.clearStatusBanner()
+        }
+    }
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val useRail = maxWidth >= 700.dp
+
+        Scaffold(
+            contentWindowInsets = WindowInsets.safeDrawing,
+            snackbarHost = { SnackbarHost(snackbarHostState) },
+            topBar = {
+                TopAppBar(
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.surface
+                    ),
+                    title = {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.ElectricBolt,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.secondary,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Column {
+                                Text(
+                                    text = AppStrings.t(lang, "ওয়্যারগাইড বিডি", "WireGuide BD"),
+                                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
+                                )
+                                Text(
+                                    text = AppStrings.t(
+                                        lang,
+                                        "পর্ব ১: ওয়্যারিং গাইড • BD",
+                                        "Part 1: Wiring Guide • BD"
+                                    ),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    },
+                    actions = {
+                        LanguageTogglePill(
+                            language = lang,
+                            onToggle = { viewModel.toggleLanguage() },
+                            modifier = Modifier.padding(end = 10.dp)
+                        )
+                    }
+                )
+            },
+            bottomBar = {
+                if (!useRail) {
+                    NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+                        AppTab.entries.forEach { tab ->
+                            val selected = state.selectedTab == tab
+                            NavigationBarItem(
+                                selected = selected,
+                                onClick = { viewModel.selectTab(tab) },
+                                icon = {
+                                    Icon(
+                                        imageVector = tabIcon(tab, selected),
+                                        contentDescription = tabLabel(tab, lang)
+                                    )
+                                },
+                                label = { Text(tabLabel(tab, lang)) },
+                                modifier = Modifier.testTag("nav_${tab.name.lowercase()}")
+                            )
+                        }
+                    }
+                }
+            },
+            floatingActionButton = {
+                if (state.selectedTab == AppTab.LOADS) {
+                    ExtendedFloatingActionButton(
+                        onClick = {
+                            editingLoad = null
+                            showLoadSheet = true
+                        },
+                        icon = { Icon(Icons.Filled.Add, contentDescription = null) },
+                        text = { Text(AppStrings.t(lang, "লোড যোগ করুন", "Add Load")) },
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.testTag("add_load_fab")
+                    )
+                }
+            }
+        ) { innerPadding ->
+            if (state.isLoading) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator()
+                }
+            } else {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                ) {
+                    if (useRail) {
+                        NavigationRail(modifier = Modifier.fillMaxHeight()) {
+                            Spacer(modifier = Modifier.size(12.dp))
+                            AppTab.entries.forEach { tab ->
+                                val selected = state.selectedTab == tab
+                                NavigationRailItem(
+                                    selected = selected,
+                                    onClick = { viewModel.selectTab(tab) },
+                                    icon = {
+                                        Icon(
+                                            imageVector = tabIcon(tab, selected),
+                                            contentDescription = tabLabel(tab, lang)
+                                        )
+                                    },
+                                    label = { Text(tabLabel(tab, lang)) },
+                                    modifier = Modifier.testTag("rail_${tab.name.lowercase()}")
+                                )
+                            }
+                        }
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight(),
+                        contentAlignment = Alignment.TopCenter
+                    ) {
+                        val contentModifier = Modifier
+                            .fillMaxSize()
+                            .widthIn(max = 760.dp)
+
+                        when (state.selectedTab) {
+                            AppTab.LOADS -> LoadsScreen(
+                                state = state,
+                                onAdjustQty = viewModel::adjustQuantity,
+                                onEditLoad = { item ->
+                                    editingLoad = item
+                                    showLoadSheet = true
+                                },
+                                onResetDefaults = viewModel::resetToDefaultLoads,
+                                onViewPlan = { viewModel.selectTab(AppTab.PLAN) },
+                                modifier = contentModifier
+                            )
+                            AppTab.PLAN -> PlanScreen(
+                                state = state,
+                                modifier = contentModifier
+                            )
+                            AppTab.GUIDE -> GuideScreen(
+                                state = state,
+                                modifier = contentModifier
+                            )
+                            AppTab.MORE -> MoreScreen(
+                                state = state,
+                                onSaveRules = viewModel::updateRuleSettings,
+                                onResetRules = viewModel::resetRulesToConfigFile,
+                                onCheckUpdates = { viewModel.checkForUpdates(silent = false) },
+                                onSyncConfig = viewModel::syncRemoteConfig,
+                                modifier = contentModifier
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showLoadSheet) {
+        LoadEditorBottomSheet(
+            language = lang,
+            existing = editingLoad,
+            onDismiss = { showLoadSheet = false },
+            onSave = { nameEn, nameBn, category, watts, qty ->
+                viewModel.upsertLoad(editingLoad?.id, nameEn, nameBn, category, watts, qty)
+                showLoadSheet = false
+            },
+            onDelete = editingLoad?.let { item ->
+                {
+                    viewModel.deleteLoad(item.id)
+                    showLoadSheet = false
+                }
+            }
+        )
+    }
+
+    state.availableUpdate?.let { versionInfo ->
+        UpdateAvailableDialog(
+            language = lang,
+            versionInfo = versionInfo,
+            installedVersionName = state.installedVersionName,
+            isDownloading = state.isDownloadingApk,
+            downloadProgress = state.downloadProgress,
+            onUpdate = { viewModel.startApkUpdate(versionInfo) },
+            onDismiss = { viewModel.dismissUpdateDialog() }
+        )
+    }
+}
+
+private fun tabLabel(tab: AppTab, lang: com.example.wiring.model.AppLanguage): String = when (tab) {
+    AppTab.LOADS -> AppStrings.t(lang, "লোড", "Loads")
+    AppTab.PLAN -> AppStrings.t(lang, "সার্কিট", "Plan")
+    AppTab.GUIDE -> AppStrings.t(lang, "সমস্যা", "Guide")
+    AppTab.MORE -> AppStrings.t(lang, "আরও", "More")
+}
+
+private fun tabIcon(tab: AppTab, selected: Boolean) = when (tab) {
+    AppTab.LOADS -> if (selected) Icons.Filled.FormatListBulleted else Icons.Outlined.FormatListBulleted
+    AppTab.PLAN -> if (selected) Icons.Filled.TableChart else Icons.Outlined.TableChart
+    AppTab.GUIDE -> if (selected) Icons.Filled.MenuBook else Icons.Outlined.MenuBook
+    AppTab.MORE -> if (selected) Icons.Filled.Settings else Icons.Outlined.Settings
+}
+
+// TODO: PART 2 — bill calculator (per-unit tariff from settings.json, bill estimate, token cost). Waiting for user input.

@@ -1,0 +1,81 @@
+{
+  "schemaVersion": 1,
+  "supplyVoltageV": 230,
+  "safetyMarginFactor": 1.25,
+  "conductorsPerCircuit": "2 + E",
+  "conductorsDescriptionEn": "2 conductors (Live + Neutral) + Earth",
+  "conductorsDescriptionBn": "২টি কন্ডাক্টর (লাইভ + নিউট্রাল) + আর্থিং",
+  "lightFanGroup": {
+    "maxWatts": 1000,
+    "maxPoints": 10
+  },
+  "mainLine": {
+    "defaultDiversityFactor": 0.75,
+    "sanctionedLoadLimitW": 5000,
+    "sourceNoteEn": "From meter / cut-out side, after the main MCB to the Distribution Board (DB).",
+    "sourceNoteBn": "মিটার / কাট-আউট দিক থেকে, মেইন MCB-এর পর ডিস্ট্রিবিউশন বোর্ড (DB) পর্যন্ত।"
+  },
+  "standardMcbRatingsA": [6, 10, 16, 20, 25, 32],
+  "cableSizeMappingMm2": {
+    "6": 1.0,
+    "10": 1.5,
+    "16": 2.5,
+    "20": 4.0,
+    "25": 4.0,
+    "32": 6.0
+  },
+  "mainMcbRatingsA": [16, 20, 25, 32, 40, 50, 63, 80, 100],
+  "mainCableSizeMappingMm2": {
+    "16": 2.5,
+    "20": 4.0,
+    "25": 4.0,
+    "32": 6.0,
+    "40": 10.0,
+    "50": 10.0,
+    "63": 16.0,
+    "80": 25.0,
+    "100": 35.0
+  },
+  "defaultLoads": [
+    {
+      "id": "ac_default",
+      "nameEn": "Air Conditioner (AC)",
+      "nameBn": "এসি (AC)",
+      "category": "AC",
+      "wattageW": 1500,
+      "quantity": 4
+    },
+    {
+      "id": "fan_default",
+      "nameEn": "Ceiling Fan",
+      "nameBn": "সিলিং ফ্যান",
+      "category": "FAN",
+      "wattageW": 75,
+      "quantity": 4
+    },
+    {
+      "id": "led_default",
+      "nameEn": "LED Light",
+      "nameBn": "এলইডি লাইট",
+      "category": "LIGHT",
+      "wattageW": 12,
+      "quantity": 5
+    },
+    {
+      "id": "fridge_default",
+      "nameEn": "Refrigerator / Fridge",
+      "nameBn": "ফ্রিজ",
+      "category": "FRIDGE",
+      "wattageW": 150,
+      "quantity": 1
+    },
+    {
+      "id": "socket_default",
+      "nameEn": "Socket Group",
+      "nameBn": "সকেট গ্রুপ",
+      "category": "SOCKET",
+      "wattageW": 1000,
+      "quantity": 1
+    }
+  ]
+}

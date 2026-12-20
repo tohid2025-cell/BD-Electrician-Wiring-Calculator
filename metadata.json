@@ -1,0 +1,6 @@
+{
+  "name": "WireGuide BD",
+  "description": "Bilingual electrician wiring guide for Bangladesh. Calculates dedicated AC circuits, grouped light and fan circuits, main line cable and MCB sizes, and troubleshooting advice.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

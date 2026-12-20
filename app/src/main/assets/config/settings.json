@@ -1,0 +1,43 @@
+{
+  "appName": "WireGuide BD",
+  "appNameBn": "ওয়্যারগাইড বিডি",
+  "applicationId": "com.aistudio.wireguidebd.kqzmtp",
+  "defaultLanguage": "bn",
+  "repoOwner": "<user>",
+  "repoName": "<repo>",
+  "branch": "main",
+  "supply": {
+    "voltageV": 230,
+    "phase": "single",
+    "frequencyHz": 50,
+    "sanctionedLoadLimitW": 5000,
+    "diversityFactor": 0.75
+  },
+  "updateCheck": {
+    "enabled": true,
+    "intervalHours": 24,
+    "versionUrl": "https://raw.githubusercontent.com/<user>/<repo>/main/config/version.json",
+    "settingsUrl": "https://raw.githubusercontent.com/<user>/<repo>/main/config/settings.json",
+    "wiringRulesUrl": "https://raw.githubusercontent.com/<user>/<repo>/main/config/wiring_rules.json",
+    "releaseApkAssetName": "app-release.apk"
+  },
+  "modules": {
+    "wiring": {
+      "enabled": true,
+      "part": 1
+    },
+    "billCalculator": {
+      "enabled": false,
+      "part": 2,
+      "status": "placeholder",
+      "readmePath": "modules/bill_calculator/README.md",
+      "tariffConfig": {
+        "currency": "BDT",
+        "demandChargePerKw": 0,
+        "vatPercent": 5,
+        "meterRentBdt": 0,
+        "slabs": []
+      }
+    }
+  }
+}

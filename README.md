@@ -1,11 +1,96 @@
-<div align="center">
+# WireGuide BD (ওয়্যারগাইড বিডি)
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+> সর্বশেষ সংস্করণ / Latest Version: **v1.0.0** (code `1`)
 
-  <h1>Built with AI Studio</h2>
+---
 
-  <p>The fastest path from prompt to production with Gemini.</p>
+## বাংলা
 
-  <a href="https://aistudio.google.com/apps">Start building</a>
+### অ্যাপটি কী করে
+**WireGuide BD** হলো বাংলাদেশের ইলেকট্রিশিয়ান ও বাড়ির মালিকদের জন্য একটি দ্বিভাষিক (বাংলা ও ইংরেজি) অ্যান্ড্রয়েড ওয়্যারিং গাইড অ্যাপ। এটি ঘরের লোড অনুযায়ী আনুমানিক কেবল সাইজ (mm²), MCB ব্রেকার রেটিং (A), মেইন লাইন সাইজ এবং সাধারণ ওয়্যারিং সমস্যার সমাধান দেখায়।
 
-</div>
+> **নিরাপত্তা সতর্কতা:** এগুলো আনুমানিক মান। চূড়ান্ত কেবল ও ব্রেকারের সাইজ অবশ্যই IEC বা BS 7671 টেবিল অনুযায়ী অথবা একজন লাইসেন্সপ্রাপ্ত ইলেকট্রিশিয়ানের মাধ্যমে যাচাই করতে হবে। যেকোনো কাজের আগে মেইন সুইচ বন্ধ করুন।
+
+### বৈশিষ্ট্যসমূহ
+- বাংলা ও ইংরেজি ভাষা পরিবর্তন (টগল)।
+- এডিটযোগ্য লোড তালিকা (নাম, ওয়াট, সংখ্যা ও ক্যাটাগরি)।
+- প্রতিটি এসির (AC) জন্য স্বয়ংক্রিয়ভাবে আলাদা সার্কিট, কেবল ও MCB।
+- লাইট ও ফ্যান একত্রে গ্রুপিং (প্রতি সার্কিটে সর্বোচ্চ ১,০০০ ওয়াট বা ১০ পয়েন্ট, যেটি আগে আসে)।
+- ফ্রিজ ও সকেটের জন্য আলাদা সার্কিট।
+- মিটার/কাট-আউট থেকে ডিস্ট্রিবিউশন বোর্ড (DB) পর্যন্ত মেইন লাইনের MCB ও কেবল সাইজ হিসাব (ডাইভার্সিটি ফ্যাক্টর সহ)।
+- বিদ্যুৎ বিলের অনুমোদিত লোড (Sanctioned Load) অতিক্রম করলে সতর্কতা।
+- ৭টি সাধারণ সমস্যার (ওভারলোডিং, ভোল্টেজ ড্রপ, আলগা সংযোগ, গরম হওয়া, এসির ভুল কেবল, আর্থিং না থাকা, বারবার ট্রিপ) সমাধান নির্দেশিকা।
+- `config/settings.json` ও `config/wiring_rules.json` দিয়ে কোড না বদলে নিয়ম পরিবর্তন।
+- পর্ব ২ (বিদ্যুৎ বিল ক্যালকুলেটর) এর জন্য প্রস্তুত প্লেসহোল্ডার (`modules/bill_calculator/README.md`)।
+
+### এটি কীভাবে কাজ করে (ধাপে ধাপে)
+1. `config/wiring_rules.json` থেকে ভোল্টেজ (230V), সেফটি মার্জিন (25%), MCB রেটিং এবং কেবল ম্যাপ লোড হয়।
+2. প্রতিটি এসি আলাদা সার্কিট হিসেবে যুক্ত হয়।
+3. লাইট ও ফ্যান পয়েন্ট ধরে ১,০০০ ওয়াট বা ১০ পয়েন্ট সীমার মধ্যে গ্রুপ করা হয়।
+4. প্রতিটি সার্কিটের কারেন্ট = `(মোট ওয়াট ÷ 230) × 1.25`, এরপর পরবর্তী স্ট্যান্ডার্ড MCB (`[6, 10, 16, 20, 25, 32]` A) ও কপার PVC কেবল সাইজ নির্বাচন করা হয়।
+5. প্রতিটি সার্কিটে ২টি কন্ডাক্টর (লাইভ + নিউট্রাল) + আর্থিং ধরা হয়।
+6. সব সার্কিটের মোট লোডে ডাইভার্সিটি ফ্যাক্টর প্রয়োগ করে মেইন MCB ও মেইন কেবল নির্ধারণ করা হয়।
+
+### কীভাবে ইনস্টল ও আপডেট করবেন
+1. GitHub Releases থেকে সর্বশেষ `app-release.apk` ডাউনলোড করে ফোনে ইনস্টল করুন।
+2. অ্যাপ চালু হলে এবং দিনে একবার অ্যাপ `config/version.json` চেক করে।
+3. নতুন সংস্করণ থাকলে বাংলা ও ইংরেজি চেঞ্জলগসহ একটি ডায়ালগ দেখাবে; **আপডেট** বাটনে চাপলে APK ডাউনলোড হয়ে অ্যান্ড্রয়েড ইনস্টলার খুলবে।
+4. **গুরুত্বপূর্ণ:** অ্যান্ড্রয়েড নিরাপত্তার কারণে ব্যবহারকারীকে অবশ্যই **"Install"** বাটনে একবার ট্যাপ করতে হবে। Play Store বা Device Owner অধিকার ছাড়া এটি স্বয়ংক্রিয়ভাবে এড়ানো সম্ভব নয়।
+
+### সর্বশেষ পরিবর্তনসমূহ
+#### v1.0.0 (2026-12-20)
+- প্রাথমিক সংস্করণ প্রকাশ (পর্ব ১: ওয়্যারিং মডিউল)।
+- প্রতিটি এসির জন্য আলাদা সার্কিট, লাইট ও ফ্যানের জন্য সর্বোচ্চ ১,০০০ ওয়াট বা ১০ পয়েন্ট গ্রুপিং, ফ্রিজ ও সকেটের আলাদা সার্কিট হিসাব।
+- মিটার/কাট-আউট থেকে DB পর্যন্ত মেইন লাইনের MCB ও কেবল সাইজ হিসাব এবং অনুমোদিত লোড (Sanctioned Load) সতর্কতা।
+- ৭টি সাধারণ ওয়্যারিং সমস্যার বাংলা ও ইংরেজি সমাধান নির্দেশিকা ও নিরাপত্তা সতর্কতা।
+- `config/settings.json`, `config/wiring_rules.json` ও `config/version.json` ভিত্তিক কনফিগারেশন ও অটো-আপডেট যাচাইয়ের সুবিধা।
+- পর্ব ২ (বিদ্যুৎ বিল ক্যালকুলেটর) এর জন্য প্লেসহোল্ডার যুক্ত করা হয়েছে।
+
+---
+
+## English
+
+### What the App Does
+**WireGuide BD** is a bilingual (Bangla & English) Android wiring helper built for electricians in Bangladesh. Enter the loads of a house unit to get recommended cable sizes (mm²), MCB ratings (A), main line sizing, and practical troubleshooting advice.
+
+> **Safety Notice:** These are approximate values. Final cable and breaker sizes must be verified against IEC or BS 7671 tables or by a licensed electrician. Turn off the main switch before any work.
+
+### Features
+- Live Bangla and English language toggle across all screens.
+- Editable load list (name, wattage, quantity, category).
+- Automatic dedicated circuit (cable + MCB) for every AC unit.
+- Automatic Light & Fan grouping capped at **1,000 W or 10 points** per circuit, whichever is reached first.
+- Separate circuits for Fridge and Socket groups.
+- Main line calculation (meter / cut-out side to Distribution Board) with configurable diversity factor.
+- Warning when total load exceeds the connection's sanctioned load limit (with reminder to verify on the electricity bill).
+- Troubleshooting guide for 7 common issues: overloading, voltage drop, loose connections, heating, wrong AC cable, missing earth, and nuisance tripping.
+- Editable configuration via `config/settings.json` and `config/wiring_rules.json`.
+- Ready placeholder for **Part 2: Electricity Bill Calculator** (`modules/bill_calculator/README.md`).
+
+### How It Works (Step by Step)
+1. Loads rules from `config/wiring_rules.json` (230 V single-phase, 25% margin, MCB list, copper PVC cable mapping).
+2. Assigns each AC unit its own dedicated circuit.
+3. Groups lights and fans point-by-point without exceeding 1,000 W or 10 points per circuit.
+4. Calculates circuit current = `(Total Watts ÷ 230) × 1.25`, then picks the next standard MCB from `[6, 10, 16, 20, 25, 32]` A and maps to copper PVC cable size.
+5. Allocates 2 conductors (Live + Neutral) + Earth per circuit.
+6. Sums all circuit loads, applies the diversity factor, and calculates the main MCB and main cable size for the meter / cut-out side.
+
+### How to Install and Update
+1. Download `app-release.apk` from the latest GitHub Release and install it on your Android device.
+2. On app start and once a day, the app checks `config/version.json` on the `main` branch.
+3. If a newer `versionCode` is found, a bilingual update dialog shows the changelog with an **Update** button.
+4. Tapping **Update** downloads the APK and opens the Android package installer.
+5. **Note:** Android requires one tap on **"Install"** by the user. This cannot be skipped without Play Store or device-owner rights.
+
+### Latest Changes
+#### v1.0.0 (2026-12-20)
+- Initial release (Part 1: Wiring Module).
+- Dedicated circuit for each AC unit, Light & Fan grouping capped at 1,000 W or 10 points (whichever comes first), separate circuits for Fridge and Socket groups.
+- Main line MCB and copper PVC cable sizing (from meter/cut-out side to DB) with diversity factor and sanctioned load warning.
+- Bilingual troubleshooting guide covering 7 common wiring problems and mandatory safety notice on every result screen.
+- Editable `config/settings.json`, `config/wiring_rules.json`, and `config/version.json` support with in-app update checking.
+- Added placeholder for Part 2 (Electricity Bill Calculator).
+
+---
+*This README is automatically regenerated from `CHANGELOG.md` by `scripts/update_readme.js`.*
+*// TODO: PART 2 — bill calculator (per-unit tariff from settings.json, bill estimate, token cost). Waiting for user input.*
