@@ -1,0 +1,96 @@
+{
+  "updatedDate": "2026-06-04",
+  "effectiveNoteBn": "BERC আবাসিক (LT-A) ট্যারিফ — জুন 2026। 03 জুন 2026-এর আদেশের পর 04 জুন 2026 সংশোধন/রোলব্যাকের কারণে 51–75 স্ল্যাবে সূত্রভেদে পার্থক্য থাকায় রেঞ্জ হিসেবে দেখানো হয়েছে। ভ্যাট ও ডিমান্ড চার্জ মূল হিসাবের বাইরে রাখা হয়েছে।",
+  "currency": "Tk",
+  "referenceDemandChargePerKw": 42.0,
+  "referenceVatPercent": 5.0,
+  "slabs": [
+    {
+      "id": "slab_0_50",
+      "labelBn": "0–50 ইউনিট",
+      "minUnit": 0,
+      "maxUnit": 50,
+      "rate": 4.63,
+      "minRate": 4.63,
+      "maxRate": 4.63,
+      "uncertain": false,
+      "noteBn": "03 জুন 2026-এ 5.32 Tk ঘোষণা করা হলেও 04 জুন 2026 রোলব্যাক করে 4.63 Tk রাখা হয়েছে।"
+    },
+    {
+      "id": "slab_51_75",
+      "labelBn": "51–75 ইউনিট",
+      "minUnit": 51,
+      "maxUnit": 75,
+      "rate": 5.26,
+      "minRate": 5.26,
+      "maxRate": 6.18,
+      "uncertain": true,
+      "noteBn": "অনিশ্চিত: 03 জুন 2026-এর রিপোর্টে 6.18 Tk এবং 04 জুন 2026 রোলব্যাকের পর 5.26 Tk উল্লেখ আছে।"
+    },
+    {
+      "id": "slab_76_200",
+      "labelBn": "76–200 ইউনিট",
+      "minUnit": 76,
+      "maxUnit": 200,
+      "rate": 8.50,
+      "minRate": 8.50,
+      "maxRate": 8.50,
+      "uncertain": false,
+      "noteBn": ""
+    },
+    {
+      "id": "slab_201_300",
+      "labelBn": "201–300 ইউনিট",
+      "minUnit": 201,
+      "maxUnit": 300,
+      "rate": 9.10,
+      "minRate": 9.10,
+      "maxRate": 9.10,
+      "uncertain": false,
+      "noteBn": ""
+    },
+    {
+      "id": "slab_301_400",
+      "labelBn": "301–400 ইউনিট",
+      "minUnit": 301,
+      "maxUnit": 400,
+      "rate": 9.62,
+      "minRate": 9.62,
+      "maxRate": 9.62,
+      "uncertain": false,
+      "noteBn": ""
+    },
+    {
+      "id": "slab_401_600",
+      "labelBn": "401–600 ইউনিট",
+      "minUnit": 401,
+      "maxUnit": 600,
+      "rate": 15.01,
+      "minRate": 15.01,
+      "maxRate": 15.01,
+      "uncertain": false,
+      "noteBn": ""
+    },
+    {
+      "id": "slab_601_plus",
+      "labelBn": "600+ ইউনিট",
+      "minUnit": 601,
+      "maxUnit": null,
+      "rate": 17.35,
+      "minRate": 17.35,
+      "maxRate": 17.35,
+      "uncertain": false,
+      "noteBn": ""
+    }
+  ],
+  "sources": [
+    "BERC নোটিশ (03 ও 04 জুন 2026) — নিচের সংবাদমাধ্যমগুলোর মাধ্যমে যাচাইকৃত:",
+    "The Daily Star (thedailystar.net)",
+    "The Business Standard (tbsnews.net)",
+    "Daily Sun (daily-sun.com)",
+    "BSS News (bssnews.net)",
+    "The Daily Ittefaq (ittefaq.com.bd)",
+    "ebill.info.bd",
+    "teamzlab.com"
+  ]
+}

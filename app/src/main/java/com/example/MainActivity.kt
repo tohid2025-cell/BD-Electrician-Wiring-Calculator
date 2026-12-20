@@ -15,11 +15,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -60,6 +58,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ui.theme.WireGuideTheme
+import com.example.wiring.data.ExportFormat
 import com.example.wiring.model.LoadItem
 import com.example.wiring.ui.AppStrings
 import com.example.wiring.ui.AppTab
@@ -67,6 +66,7 @@ import com.example.wiring.ui.WiringViewModel
 import com.example.wiring.ui.components.LanguageTogglePill
 import com.example.wiring.ui.components.LoadEditorBottomSheet
 import com.example.wiring.ui.components.UpdateAvailableDialog
+import com.example.wiring.ui.screens.AboutScreen
 import com.example.wiring.ui.screens.GuideScreen
 import com.example.wiring.ui.screens.LoadsScreen
 import com.example.wiring.ui.screens.MoreScreen
@@ -97,7 +97,7 @@ fun WireGuideApp(viewModel: WiringViewModel) {
     var editingLoad by remember { mutableStateOf<LoadItem?>(null) }
 
     // Back press on secondary tabs returns to Loads tab first
-    BackHandler(enabled = state.selectedTab != AppTab.LOADS) {
+    BackHandler(enabled = !state.showAboutScreen && state.selectedTab != AppTab.LOADS) {
         viewModel.selectTab(AppTab.LOADS)
     }
 
@@ -139,8 +139,8 @@ fun WireGuideApp(viewModel: WiringViewModel) {
                                 Text(
                                     text = AppStrings.t(
                                         lang,
-                                        "পর্ব ১: ওয়্যারিং গাইড • BD",
-                                        "Part 1: Wiring Guide • BD"
+                                        "লোড, ওয়্যারিং ও বিল হিসাব • BD",
+                                        "Load, Wiring & Bill • BD"
                                     ),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -158,7 +158,7 @@ fun WireGuideApp(viewModel: WiringViewModel) {
                 )
             },
             bottomBar = {
-                if (!useRail) {
+                if (!useRail && !state.showAboutScreen) {
                     NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
                         AppTab.entries.forEach { tab ->
                             val selected = state.selectedTab == tab
@@ -179,14 +179,14 @@ fun WireGuideApp(viewModel: WiringViewModel) {
                 }
             },
             floatingActionButton = {
-                if (state.selectedTab == AppTab.LOADS) {
+                if (!state.showAboutScreen && state.selectedTab == AppTab.LOADS) {
                     ExtendedFloatingActionButton(
                         onClick = {
                             editingLoad = null
                             showLoadSheet = true
                         },
                         icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-                        text = { Text(AppStrings.t(lang, "লোড যোগ করুন", "Add Load")) },
+                        text = { Text("লোড যোগ করুন") },
                         containerColor = MaterialTheme.colorScheme.primary,
                         contentColor = MaterialTheme.colorScheme.onPrimary,
                         modifier = Modifier.testTag("add_load_fab")
@@ -209,7 +209,7 @@ fun WireGuideApp(viewModel: WiringViewModel) {
                         .fillMaxSize()
                         .padding(innerPadding)
                 ) {
-                    if (useRail) {
+                    if (useRail && !state.showAboutScreen) {
                         NavigationRail(modifier = Modifier.fillMaxHeight()) {
                             Spacer(modifier = Modifier.size(12.dp))
                             AppTab.entries.forEach { tab ->
@@ -240,34 +240,58 @@ fun WireGuideApp(viewModel: WiringViewModel) {
                             .fillMaxSize()
                             .widthIn(max = 760.dp)
 
-                        when (state.selectedTab) {
-                            AppTab.LOADS -> LoadsScreen(
+                        if (state.showAboutScreen) {
+                            AboutScreen(
                                 state = state,
-                                onAdjustQty = viewModel::adjustQuantity,
-                                onEditLoad = { item ->
-                                    editingLoad = item
-                                    showLoadSheet = true
-                                },
-                                onResetDefaults = viewModel::resetToDefaultLoads,
-                                onViewPlan = { viewModel.selectTab(AppTab.PLAN) },
+                                onBack = { viewModel.setAboutScreenVisible(false) },
                                 modifier = contentModifier
                             )
-                            AppTab.PLAN -> PlanScreen(
-                                state = state,
-                                modifier = contentModifier
-                            )
-                            AppTab.GUIDE -> GuideScreen(
-                                state = state,
-                                modifier = contentModifier
-                            )
-                            AppTab.MORE -> MoreScreen(
-                                state = state,
-                                onSaveRules = viewModel::updateRuleSettings,
-                                onResetRules = viewModel::resetRulesToConfigFile,
-                                onCheckUpdates = { viewModel.checkForUpdates(silent = false) },
-                                onSyncConfig = viewModel::syncRemoteConfig,
-                                modifier = contentModifier
-                            )
+                        } else {
+                            when (state.selectedTab) {
+                                AppTab.LOADS -> LoadsScreen(
+                                    state = state,
+                                    onSelectRoom = viewModel::selectRoom,
+                                    onAddRoom = viewModel::addRoom,
+                                    onDeleteCustomRoom = viewModel::deleteCustomRoom,
+                                    onAdjustQty = viewModel::adjustQuantity,
+                                    onEditLoad = { item ->
+                                        editingLoad = item
+                                        showLoadSheet = true
+                                    },
+                                    onResetDefaults = viewModel::resetToDefaultLoads,
+                                    onViewPlan = { viewModel.selectTab(AppTab.PLAN) },
+                                    onOpenProjects = { viewModel.selectTab(AppTab.MORE) },
+                                    modifier = contentModifier
+                                )
+                                AppTab.PLAN -> PlanScreen(
+                                    state = state,
+                                    onExportImage = { viewModel.exportProject(ExportFormat.IMAGE_PNG) },
+                                    onExportPdf = { viewModel.exportProject(ExportFormat.PDF) },
+                                    modifier = contentModifier
+                                )
+                                AppTab.GUIDE -> GuideScreen(
+                                    state = state,
+                                    modifier = contentModifier
+                                )
+                                AppTab.MORE -> MoreScreen(
+                                    state = state,
+                                    onSaveRules = viewModel::updateRuleSettings,
+                                    onResetRules = viewModel::resetRulesToConfigFile,
+                                    onSaveAllowedLoadKw = viewModel::saveAllowedLoadKw,
+                                    onSaveOptionalExtras = viewModel::saveOptionalBillExtras,
+                                    onSaveTariffSlabs = viewModel::saveTariffConfig,
+                                    onResetTariff = viewModel::resetTariffToAsset,
+                                    onSaveProject = viewModel::saveCurrentAsProject,
+                                    onLoadProject = viewModel::loadProject,
+                                    onDeleteProject = viewModel::deleteProject,
+                                    onExportImage = { viewModel.exportProject(ExportFormat.IMAGE_PNG) },
+                                    onExportPdf = { viewModel.exportProject(ExportFormat.PDF) },
+                                    onCheckUpdates = { viewModel.checkForUpdates(silent = false) },
+                                    onSyncConfig = viewModel::syncRemoteConfig,
+                                    onOpenAbout = { viewModel.setAboutScreenVisible(true) },
+                                    modifier = contentModifier
+                                )
+                            }
                         }
                     }
                 }
@@ -276,12 +300,17 @@ fun WireGuideApp(viewModel: WiringViewModel) {
     }
 
     if (showLoadSheet) {
+        val defaultRoomId = if (state.selectedRoomId != "all") state.selectedRoomId
+        else state.rooms.firstOrNull()?.id ?: "living"
+
         LoadEditorBottomSheet(
             language = lang,
+            rooms = state.rooms,
+            defaultRoomId = defaultRoomId,
             existing = editingLoad,
             onDismiss = { showLoadSheet = false },
-            onSave = { nameEn, nameBn, category, watts, qty ->
-                viewModel.upsertLoad(editingLoad?.id, nameEn, nameBn, category, watts, qty)
+            onSave = { nameEn, nameBn, category, watts, qty, roomId, hours ->
+                viewModel.upsertLoad(editingLoad?.id, nameEn, nameBn, category, watts, qty, roomId, hours)
                 showLoadSheet = false
             },
             onDelete = editingLoad?.let { item ->
@@ -308,9 +337,9 @@ fun WireGuideApp(viewModel: WiringViewModel) {
 
 private fun tabLabel(tab: AppTab, lang: com.example.wiring.model.AppLanguage): String = when (tab) {
     AppTab.LOADS -> AppStrings.t(lang, "লোড", "Loads")
-    AppTab.PLAN -> AppStrings.t(lang, "সার্কিট", "Plan")
+    AppTab.PLAN -> AppStrings.t(lang, "সার্কিট ও বিল", "Plan")
     AppTab.GUIDE -> AppStrings.t(lang, "সমস্যা", "Guide")
-    AppTab.MORE -> AppStrings.t(lang, "আরও", "More")
+    AppTab.MORE -> AppStrings.t(lang, "সেটিংস", "Settings")
 }
 
 private fun tabIcon(tab: AppTab, selected: Boolean) = when (tab) {
@@ -319,5 +348,3 @@ private fun tabIcon(tab: AppTab, selected: Boolean) = when (tab) {
     AppTab.GUIDE -> if (selected) Icons.Filled.MenuBook else Icons.Outlined.MenuBook
     AppTab.MORE -> if (selected) Icons.Filled.Settings else Icons.Outlined.Settings
 }
-
-// TODO: PART 2 — bill calculator (per-unit tariff from settings.json, bill estimate, token cost). Waiting for user input.

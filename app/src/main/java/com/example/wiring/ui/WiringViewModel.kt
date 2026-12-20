@@ -5,24 +5,38 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.wiring.data.ConfigParser
 import com.example.wiring.data.ConfigSyncResult
+import com.example.wiring.data.ExportFormat
+import com.example.wiring.data.ProjectExporter
 import com.example.wiring.data.UpdateCheckResult
 import com.example.wiring.data.UpdateManager
 import com.example.wiring.data.WiringRepository
+import com.example.wiring.logic.BillCalculator
 import com.example.wiring.logic.WiringCalculator
 import com.example.wiring.model.AppLanguage
 import com.example.wiring.model.AppSettings
+import com.example.wiring.model.BillEstimate
+import com.example.wiring.model.ClientProject
+import com.example.wiring.model.LoadBadgeStatus
 import com.example.wiring.model.LoadCategory
 import com.example.wiring.model.LoadItem
+import com.example.wiring.model.Room
+import com.example.wiring.model.RoomSummary
+import com.example.wiring.model.TariffConfig
+import com.example.wiring.model.TariffSlab
 import com.example.wiring.model.VersionInfo
 import com.example.wiring.model.WiringPlan
 import com.example.wiring.model.WiringRules
+import com.example.wiring.model.defaultRooms
 import com.example.wiring.model.defaultSampleLoads
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.UUID
 
 enum class AppTab {
@@ -37,8 +51,26 @@ data class WireGuideUiState(
     val selectedTab: AppTab = AppTab.LOADS,
     val settings: AppSettings = AppSettings(),
     val rules: WiringRules = WiringRules(),
+    val tariff: TariffConfig = TariffConfig(),
+    val rooms: List<Room> = defaultRooms(),
+    val selectedRoomId: String = "all",
     val loads: List<LoadItem> = defaultSampleLoads(),
+    val roomSummaries: List<RoomSummary> = BillCalculator.calculateRoomSummaries(defaultRooms(), defaultSampleLoads()),
     val plan: WiringPlan = WiringCalculator.calculate(defaultSampleLoads(), WiringRules()),
+    val bill: BillEstimate = BillCalculator.calculateBill(defaultSampleLoads(), TariffConfig()),
+    val allowedLoadKw: Double? = null,
+    val totalCurrentA: Double = BillCalculator.calculateTotalCurrentA(
+        defaultSampleLoads().sumOf { it.totalWatts },
+        230
+    ),
+    val loadBadgeStatus: LoadBadgeStatus? = null,
+    val optionalVatPercent: Double? = null,
+    val optionalDemandChargeTk: Double? = null,
+    val projects: List<ClientProject> = emptyList(),
+    val activeProjectId: String? = null,
+    val activeProjectName: String = "",
+    val isExporting: Boolean = false,
+    val showAboutScreen: Boolean = false,
     val installedVersionCode: Int = 1,
     val installedVersionName: String = "1.0.0",
     val isCheckingUpdate: Boolean = false,
@@ -63,17 +95,42 @@ class WiringViewModel(application: Application) : AndroidViewModel(application) 
             val (vCode, vName) = readInstalledVersion()
             val settings = repository.loadInitialSettings()
             val rules = repository.loadInitialRules()
+            val tariff = repository.loadTariff()
             val lang = repository.loadLanguage(settings.defaultLanguage)
+            val rooms = repository.loadRooms()
             val savedLoads = repository.loadSavedLoads(rules.defaultLoads)
-            val plan = WiringCalculator.calculate(savedLoads, rules)
+            val allowedLoadKw = repository.loadAllowedLoadKw()
+            val (vatPct, demandTk) = repository.loadOptionalBillExtras()
+            val projects = repository.loadProjects()
+            val activeProjectId = repository.loadActiveProjectId()
+            val activeName = projects.firstOrNull { it.id == activeProjectId }?.name ?: ""
+
+            val normalizedLoads = ensureLoadsHaveValidRoom(savedLoads, rooms)
+            val plan = WiringCalculator.calculate(normalizedLoads, rules)
+            val bill = BillCalculator.calculateBill(normalizedLoads, tariff, vatPct, demandTk)
+            val roomSummaries = BillCalculator.calculateRoomSummaries(rooms, normalizedLoads)
+            val currentA = BillCalculator.calculateTotalCurrentA(plan.mainLine.totalConnectedWatts, rules.supplyVoltageV)
+            val badge = BillCalculator.evaluateLoadBadge(plan.mainLine.totalConnectedWatts, allowedLoadKw)
 
             _uiState.update {
                 it.copy(
                     language = lang,
                     settings = settings,
                     rules = rules,
-                    loads = savedLoads,
+                    tariff = tariff,
+                    rooms = rooms,
+                    loads = normalizedLoads,
+                    roomSummaries = roomSummaries,
                     plan = plan,
+                    bill = bill,
+                    allowedLoadKw = allowedLoadKw,
+                    totalCurrentA = currentA,
+                    loadBadgeStatus = badge,
+                    optionalVatPercent = vatPct,
+                    optionalDemandChargeTk = demandTk,
+                    projects = projects,
+                    activeProjectId = activeProjectId?.takeIf { id -> projects.any { it.id == id } },
+                    activeProjectName = activeName,
                     installedVersionCode = vCode,
                     installedVersionName = vName,
                     isLoading = false
@@ -118,12 +175,65 @@ class WiringViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.update { it.copy(selectedTab = tab) }
     }
 
+    fun setAboutScreenVisible(visible: Boolean) {
+        _uiState.update { it.copy(showAboutScreen = visible) }
+    }
+
     fun toggleLanguage() {
         val next = if (_uiState.value.language == AppLanguage.BN) AppLanguage.EN else AppLanguage.BN
         _uiState.update { it.copy(language = next) }
         viewModelScope.launch { repository.saveLanguage(next) }
     }
 
+    // --- Rooms ---
+    fun selectRoom(roomId: String) {
+        _uiState.update { it.copy(selectedRoomId = roomId) }
+    }
+
+    fun addRoom(nameBn: String) {
+        val clean = nameBn.trim()
+        if (clean.isEmpty()) return
+        val newRoom = Room(
+            id = "room_${UUID.randomUUID().toString().take(8)}",
+            nameBn = clean,
+            nameEn = clean,
+            isDefault = false
+        )
+        val updatedRooms = _uiState.value.rooms + newRoom
+        _uiState.update { state ->
+            recomputeState(state.copy(rooms = updatedRooms, selectedRoomId = newRoom.id))
+        }
+        viewModelScope.launch { repository.saveRooms(updatedRooms) }
+        showStatus("নতুন ঘর যোগ হয়েছে: $clean")
+    }
+
+    fun deleteCustomRoom(roomId: String) {
+        val state = _uiState.value
+        val room = state.rooms.firstOrNull { it.id == roomId } ?: return
+        if (room.isDefault) return
+        val updatedRooms = state.rooms.filterNot { it.id == roomId }
+        val fallbackId = updatedRooms.firstOrNull()?.id ?: "living"
+        val updatedLoads = state.loads.map { load ->
+            if (load.roomId == roomId) load.copy(roomId = fallbackId) else load
+        }
+        val nextSelected = if (state.selectedRoomId == roomId) "all" else state.selectedRoomId
+        _uiState.update { s ->
+            recomputeState(
+                s.copy(
+                    rooms = updatedRooms,
+                    loads = updatedLoads,
+                    selectedRoomId = nextSelected
+                )
+            )
+        }
+        viewModelScope.launch {
+            repository.saveRooms(updatedRooms)
+            repository.saveLoads(updatedLoads)
+        }
+        showStatus("ঘর মুছে ফেলা হয়েছে: ${room.nameBn}")
+    }
+
+    // --- Loads ---
     fun adjustQuantity(itemId: String, delta: Int) {
         val updated = _uiState.value.loads.mapNotNull { item ->
             if (item.id != itemId) item
@@ -141,12 +251,18 @@ class WiringViewModel(application: Application) : AndroidViewModel(application) 
         nameBn: String,
         category: LoadCategory,
         wattageW: Int,
-        quantity: Int
+        quantity: Int,
+        roomId: String,
+        hoursPerDay: Double
     ) {
         val cleanW = wattageW.coerceIn(1, 20000)
         val cleanQ = quantity.coerceIn(1, 99)
+        val cleanH = hoursPerDay.coerceIn(0.0, 24.0)
         val finalEn = nameEn.trim().ifBlank { nameBn.trim().ifBlank { category.name } }
         val finalBn = nameBn.trim().ifBlank { finalEn }
+        val validRoomId = roomId.takeIf { id -> _uiState.value.rooms.any { it.id == id } }
+            ?: _uiState.value.rooms.firstOrNull()?.id
+            ?: "living"
 
         val updated = if (existingId == null) {
             _uiState.value.loads + LoadItem(
@@ -155,7 +271,9 @@ class WiringViewModel(application: Application) : AndroidViewModel(application) 
                 nameBn = finalBn,
                 category = category,
                 wattageW = cleanW,
-                quantity = cleanQ
+                quantity = cleanQ,
+                roomId = validRoomId,
+                hoursPerDay = cleanH
             )
         } else {
             _uiState.value.loads.map {
@@ -165,7 +283,9 @@ class WiringViewModel(application: Application) : AndroidViewModel(application) 
                         nameBn = finalBn,
                         category = category,
                         wattageW = cleanW,
-                        quantity = cleanQ
+                        quantity = cleanQ,
+                        roomId = validRoomId,
+                        hoursPerDay = cleanH
                     )
                 } else it
             }
@@ -178,7 +298,15 @@ class WiringViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun resetToDefaultLoads() {
-        applyLoads(_uiState.value.rules.defaultLoads)
+        val rooms = defaultRooms()
+        val loads = ensureLoadsHaveValidRoom(_uiState.value.rules.defaultLoads, rooms)
+        _uiState.update { state ->
+            recomputeState(state.copy(rooms = rooms, loads = loads, selectedRoomId = "all"))
+        }
+        viewModelScope.launch {
+            repository.saveRooms(rooms)
+            repository.saveLoads(loads)
+        }
         showStatus(
             AppStrings.t(
                 _uiState.value.language,
@@ -188,6 +316,188 @@ class WiringViewModel(application: Application) : AndroidViewModel(application) 
         )
     }
 
+    // --- Allowed load (empty by default, controls badge visibility) & optional bill extras ---
+    fun saveAllowedLoadKw(rawText: String) {
+        val clean = rawText.trim()
+        val value = if (clean.isEmpty()) null else clean.toDoubleOrNull()?.takeIf { it > 0.0 }
+        _uiState.update { state ->
+            recomputeState(state.copy(allowedLoadKw = value))
+        }
+        viewModelScope.launch { repository.saveAllowedLoadKw(value) }
+        showStatus(
+            if (value == null) "অনুমোদিত লোড (kW) খালি রাখা হয়েছে — ব্যাজ লুকানো থাকবে।"
+            else "অনুমোদিত লোড সংরক্ষিত হয়েছে: $value kW"
+        )
+    }
+
+    fun saveOptionalBillExtras(vatText: String, demandText: String) {
+        val vat = vatText.trim().takeIf { it.isNotEmpty() }?.toDoubleOrNull()?.coerceIn(0.0, 100.0)
+        val demand = demandText.trim().takeIf { it.isNotEmpty() }?.toDoubleOrNull()?.coerceIn(0.0, 100000.0)
+        _uiState.update { state ->
+            recomputeState(
+                state.copy(
+                    optionalVatPercent = vat,
+                    optionalDemandChargeTk = demand
+                )
+            )
+        }
+        viewModelScope.launch { repository.saveOptionalBillExtras(vat, demand) }
+        showStatus("ঐচ্ছিক ভ্যাট ও ডিমান্ড চার্জ সংরক্ষিত হয়েছে (মূল হিসাবের বাইরে রাখা হয়)।")
+    }
+
+    // --- Tariff Slabs ---
+    fun updateTariffSlabRate(slabId: String, newMinRate: Double, newMaxRate: Double, uncertain: Boolean) {
+        val minClean = newMinRate.coerceAtLeast(0.0)
+        val maxClean = maxOf(minClean, newMaxRate.coerceAtLeast(0.0))
+        val updatedSlabs = _uiState.value.tariff.slabs.map { slab ->
+            if (slab.id == slabId) {
+                slab.copy(
+                    rate = minClean,
+                    minRate = minClean,
+                    maxRate = if (uncertain) maxClean else minClean,
+                    uncertain = uncertain && (maxClean - minClean) > 0.0001
+                )
+            } else slab
+        }
+        val updatedTariff = _uiState.value.tariff.copy(slabs = updatedSlabs)
+        _uiState.update { state -> recomputeState(state.copy(tariff = updatedTariff)) }
+        viewModelScope.launch { repository.saveTariff(updatedTariff) }
+    }
+
+    fun saveTariffConfig(slabs: List<TariffSlab>) {
+        val updatedTariff = _uiState.value.tariff.copy(slabs = slabs)
+        _uiState.update { state -> recomputeState(state.copy(tariff = updatedTariff)) }
+        viewModelScope.launch { repository.saveTariff(updatedTariff) }
+        showStatus("ট্যারিফ স্ল্যাব সংরক্ষিত হয়েছে।")
+    }
+
+    fun resetTariffToAsset() {
+        viewModelScope.launch {
+            val base = repository.resetTariffToAsset()
+            _uiState.update { state -> recomputeState(state.copy(tariff = base)) }
+            showStatus("tariff.json-এর মূল রেট ফিরিয়ে আনা হয়েছে।")
+        }
+    }
+
+    // --- Client Projects ---
+    fun saveCurrentAsProject(name: String) {
+        val cleanName = name.trim()
+        if (cleanName.isEmpty()) return
+        val s = _uiState.value
+        val existingIdx = s.projects.indexOfFirst { it.name.equals(cleanName, ignoreCase = true) }
+        val projectId = if (existingIdx >= 0) s.projects[existingIdx].id else "proj_${UUID.randomUUID().toString().take(8)}"
+        val project = ClientProject(
+            id = projectId,
+            name = cleanName,
+            updatedAtMs = System.currentTimeMillis(),
+            rooms = s.rooms,
+            loads = s.loads,
+            allowedLoadKw = s.allowedLoadKw,
+            optionalVatPercent = s.optionalVatPercent,
+            optionalDemandChargeTk = s.optionalDemandChargeTk
+        )
+        val updatedList = if (existingIdx >= 0) {
+            s.projects.toMutableList().apply { set(existingIdx, project) }
+        } else {
+            listOf(project) + s.projects
+        }
+        _uiState.update {
+            it.copy(
+                projects = updatedList,
+                activeProjectId = projectId,
+                activeProjectName = cleanName
+            )
+        }
+        viewModelScope.launch {
+            repository.saveProjects(updatedList)
+            repository.saveActiveProjectId(projectId)
+        }
+        showStatus("প্রজেক্ট সংরক্ষিত হয়েছে: $cleanName")
+    }
+
+    fun loadProject(project: ClientProject) {
+        val validRooms = project.rooms.ifEmpty { defaultRooms() }
+        val validLoads = ensureLoadsHaveValidRoom(project.loads, validRooms)
+        _uiState.update { state ->
+            recomputeState(
+                state.copy(
+                    rooms = validRooms,
+                    loads = validLoads,
+                    selectedRoomId = "all",
+                    allowedLoadKw = project.allowedLoadKw,
+                    optionalVatPercent = project.optionalVatPercent,
+                    optionalDemandChargeTk = project.optionalDemandChargeTk,
+                    activeProjectId = project.id,
+                    activeProjectName = project.name
+                )
+            )
+        }
+        viewModelScope.launch {
+            repository.saveRooms(validRooms)
+            repository.saveLoads(validLoads)
+            repository.saveAllowedLoadKw(project.allowedLoadKw)
+            repository.saveOptionalBillExtras(project.optionalVatPercent, project.optionalDemandChargeTk)
+            repository.saveActiveProjectId(project.id)
+        }
+        showStatus("প্রজেক্ট লোড করা হয়েছে: ${project.name}")
+    }
+
+    fun deleteProject(projectId: String) {
+        val s = _uiState.value
+        val target = s.projects.firstOrNull { it.id == projectId } ?: return
+        val updated = s.projects.filterNot { it.id == projectId }
+        val nextActiveId = if (s.activeProjectId == projectId) null else s.activeProjectId
+        val nextActiveName = if (s.activeProjectId == projectId) "" else s.activeProjectName
+        _uiState.update {
+            it.copy(
+                projects = updated,
+                activeProjectId = nextActiveId,
+                activeProjectName = nextActiveName
+            )
+        }
+        viewModelScope.launch {
+            repository.saveProjects(updated)
+            repository.saveActiveProjectId(nextActiveId)
+        }
+        showStatus("প্রজেক্ট মুছে ফেলা হয়েছে: ${target.name}")
+    }
+
+    fun exportProject(format: ExportFormat, projectNameOverride: String? = null) {
+        val s = _uiState.value
+        if (s.isExporting) return
+        val name = projectNameOverride?.trim().takeUnless { it.isNullOrBlank() }
+            ?: s.activeProjectName.ifBlank { "বাসার লোড ও বিল হিসাব" }
+        _uiState.update { it.copy(isExporting = true) }
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                ProjectExporter.exportAndShare(
+                    context = getApplication(),
+                    projectName = name,
+                    rooms = s.rooms,
+                    loads = s.loads,
+                    rules = s.rules,
+                    tariff = s.tariff,
+                    allowedLoadKw = s.allowedLoadKw,
+                    optionalVatPercent = s.optionalVatPercent,
+                    optionalDemandChargeTk = s.optionalDemandChargeTk,
+                    format = format
+                )
+            }
+            _uiState.update { state ->
+                state.copy(
+                    isExporting = false,
+                    statusBanner = if (result.isSuccess) {
+                        if (format == ExportFormat.PDF) "PDF তৈরি হয়েছে — শেয়ার করুন।"
+                        else "ইমেজ তৈরি হয়েছে — শেয়ার করুন।"
+                    } else {
+                        "এক্সপোর্ট ব্যর্থ: ${result.exceptionOrNull()?.localizedMessage ?: "Error"}"
+                    }
+                )
+            }
+        }
+    }
+
+    // --- Wiring rules ---
     fun updateRuleSettings(
         voltageV: Int,
         sanctionedLoadW: Int,
@@ -205,8 +515,7 @@ class WiringViewModel(application: Application) : AndroidViewModel(application) 
             defaultDiversityFactor = cleanD,
             safetyMarginFactor = cleanM
         )
-        val newPlan = WiringCalculator.calculate(_uiState.value.loads, newRules)
-        _uiState.update { it.copy(rules = newRules, plan = newPlan) }
+        _uiState.update { state -> recomputeState(state.copy(rules = newRules)) }
 
         viewModelScope.launch {
             repository.saveRuleOverrides(cleanV, cleanS, cleanD, cleanM)
@@ -223,8 +532,7 @@ class WiringViewModel(application: Application) : AndroidViewModel(application) 
     fun resetRulesToConfigFile() {
         viewModelScope.launch {
             val rules = repository.resetRuleOverrides()
-            val plan = WiringCalculator.calculate(_uiState.value.loads, rules)
-            _uiState.update { it.copy(rules = rules, plan = plan) }
+            _uiState.update { state -> recomputeState(state.copy(rules = rules)) }
             showStatus(
                 AppStrings.t(
                     _uiState.value.language,
@@ -295,23 +603,23 @@ class WiringViewModel(application: Application) : AndroidViewModel(application) 
                     var updatedRules = current.rules
                     result.settingsJson?.let { json ->
                         repository.cacheRemoteSettings(json)
-                        updatedSettings = com.example.wiring.data.ConfigParser.parseSettings(json)
+                        updatedSettings = ConfigParser.parseSettings(json)
                     }
                     result.rulesJson?.let { json ->
                         repository.cacheRemoteRules(json)
-                        updatedRules = com.example.wiring.data.ConfigParser.parseWiringRules(json)
+                        updatedRules = ConfigParser.parseWiringRules(json)
                     }
-                    val plan = WiringCalculator.calculate(current.loads, updatedRules)
-                    _uiState.update {
-                        it.copy(
-                            isSyncingConfig = false,
-                            settings = updatedSettings,
-                            rules = updatedRules,
-                            plan = plan,
-                            statusBanner = AppStrings.t(
-                                it.language,
-                                "GitHub থেকে নতুন কনফিগারেশন সিঙ্ক হয়েছে।",
-                                "Synced latest config from GitHub main branch."
+                    _uiState.update { state ->
+                        recomputeState(
+                            state.copy(
+                                isSyncingConfig = false,
+                                settings = updatedSettings,
+                                rules = updatedRules,
+                                statusBanner = AppStrings.t(
+                                    state.language,
+                                    "GitHub থেকে নতুন কনফিগারেশন সিঙ্ক হয়েছে।",
+                                    "Synced latest config from GitHub main branch."
+                                )
                             )
                         )
                     }
@@ -391,11 +699,42 @@ class WiringViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.update { it.copy(statusBanner = msg) }
     }
 
+    private fun ensureLoadsHaveValidRoom(loads: List<LoadItem>, rooms: List<Room>): List<LoadItem> {
+        val validIds = rooms.map { it.id }.toSet()
+        val fallbackId = rooms.firstOrNull()?.id ?: "living"
+        return loads.map { item ->
+            if (item.roomId in validIds) item else item.copy(roomId = fallbackId)
+        }
+    }
+
+    private fun recomputeState(state: WireGuideUiState): WireGuideUiState {
+        val plan = WiringCalculator.calculate(state.loads, state.rules)
+        val bill = BillCalculator.calculateBill(
+            loads = state.loads,
+            tariff = state.tariff,
+            optionalVatPercent = state.optionalVatPercent,
+            optionalDemandChargeTk = state.optionalDemandChargeTk
+        )
+        val roomSummaries = BillCalculator.calculateRoomSummaries(state.rooms, state.loads)
+        val currentA = BillCalculator.calculateTotalCurrentA(
+            plan.mainLine.totalConnectedWatts,
+            state.rules.supplyVoltageV
+        )
+        val badge = BillCalculator.evaluateLoadBadge(
+            plan.mainLine.totalConnectedWatts,
+            state.allowedLoadKw
+        )
+        return state.copy(
+            plan = plan,
+            bill = bill,
+            roomSummaries = roomSummaries,
+            totalCurrentA = currentA,
+            loadBadgeStatus = badge
+        )
+    }
+
     private fun applyLoads(newLoads: List<LoadItem>) {
-        val newPlan = WiringCalculator.calculate(newLoads, _uiState.value.rules)
-        _uiState.update { it.copy(loads = newLoads, plan = newPlan) }
+        _uiState.update { state -> recomputeState(state.copy(loads = newLoads)) }
         viewModelScope.launch { repository.saveLoads(newLoads) }
     }
 }
-
-// TODO: PART 2 — bill calculator (per-unit tariff from settings.json, bill estimate, token cost). Waiting for user input.

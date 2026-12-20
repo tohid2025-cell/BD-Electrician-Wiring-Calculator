@@ -1,6 +1,7 @@
 package com.example.wiring.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -17,32 +19,54 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudSync
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.ui.theme.MonoSpecStyle
+import com.example.ui.theme.WarningAmber
+import com.example.ui.theme.WarningAmberContainerDark
+import com.example.ui.theme.WarningAmberContainerLight
+import com.example.ui.theme.WarningOnAmberContainerDark
+import com.example.ui.theme.WarningOnAmberContainerLight
+import com.example.wiring.model.ClientProject
+import com.example.wiring.model.TariffSlab
 import com.example.wiring.ui.AppStrings
 import com.example.wiring.ui.WireGuideUiState
+import com.example.wiring.ui.components.OfficialApkNoticeCard
 import com.example.wiring.ui.components.SafetyNoticeCard
 
 @Composable
@@ -50,11 +74,23 @@ fun MoreScreen(
     state: WireGuideUiState,
     onSaveRules: (voltage: Int, sanctionedW: Int, diversity: Double, marginPct: Int) -> Unit,
     onResetRules: () -> Unit,
+    onSaveAllowedLoadKw: (String) -> Unit,
+    onSaveOptionalExtras: (vatText: String, demandText: String) -> Unit,
+    onSaveTariffSlabs: (List<TariffSlab>) -> Unit,
+    onResetTariff: () -> Unit,
+    onSaveProject: (String) -> Unit,
+    onLoadProject: (ClientProject) -> Unit,
+    onDeleteProject: (String) -> Unit,
+    onExportImage: () -> Unit,
+    onExportPdf: () -> Unit,
     onCheckUpdates: () -> Unit,
     onSyncConfig: () -> Unit,
+    onOpenAbout: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val lang = state.language
+    val dark = isSystemInDarkTheme()
+
     var voltageText by remember(state.rules.supplyVoltageV) {
         mutableStateOf(state.rules.supplyVoltageV.toString())
     }
@@ -68,6 +104,33 @@ fun MoreScreen(
         mutableStateOf(((state.rules.safetyMarginFactor - 1.0) * 100).toInt().toString())
     }
 
+    // Allowed load (kW) — EMPTY by default; no badge shown until set
+    var allowedKwText by remember(state.allowedLoadKw) {
+        mutableStateOf(state.allowedLoadKw?.let { if (it % 1.0 == 0.0) it.toInt().toString() else it.toString() } ?: "")
+    }
+
+    // Optional VAT (%) and Demand charge (Tk) — excluded from base calculation
+    var vatText by remember(state.optionalVatPercent) {
+        mutableStateOf(state.optionalVatPercent?.toString() ?: "")
+    }
+    var demandText by remember(state.optionalDemandChargeTk) {
+        mutableStateOf(state.optionalDemandChargeTk?.toString() ?: "")
+    }
+
+    // Editable tariff slab values
+    val slabMinInputs = remember(state.tariff.slabs) {
+        mutableStateMapOf<String, String>().apply {
+            state.tariff.slabs.forEach { put(it.id, "%.2f".format(java.util.Locale.US, it.effectiveMinRate)) }
+        }
+    }
+    val slabMaxInputs = remember(state.tariff.slabs) {
+        mutableStateMapOf<String, String>().apply {
+            state.tariff.slabs.forEach { put(it.id, "%.2f".format(java.util.Locale.US, it.effectiveMaxRate)) }
+        }
+    }
+
+    var showSaveProjectDialog by remember { mutableStateOf(false) }
+
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
@@ -75,67 +138,484 @@ fun MoreScreen(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // PART 2 Placeholder Card
+        // 1. Official GitHub APK Download/Update Warning (REQUIRED in Settings)
+        item {
+            OfficialApkNoticeCard()
+        }
+
+        // 2. Client Projects & Share (Image / PDF)
         item {
             Surface(
                 shape = MaterialTheme.shapes.large,
-                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f)),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .testTag("part2_placeholder_card")
+                    .testTag("projects_card")
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            imageVector = Icons.Filled.ReceiptLong,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.secondary,
-                            modifier = Modifier.size(26.dp)
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.FolderOpen,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary
+                            )
                             Text(
-                                text = AppStrings.t(
-                                    lang,
-                                    "পর্ব ২: বিদ্যুৎ বিল ক্যালকুলেটর",
-                                    "PART 2: Electricity Bill Calculator"
-                                ),
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer
+                                text = "ক্লায়েন্ট প্রজেক্ট ও শেয়ার",
+                                style = MaterialTheme.typography.titleMedium
                             )
                         }
-                        Surface(
-                            shape = RoundedCornerShape(6.dp),
-                            color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.16f)
+                        Button(
+                            onClick = { showSaveProjectDialog = true },
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("save_new_project_button")
                         ) {
-                            Text(
-                                text = AppStrings.t(lang, "শীঘ্রই আসছে", "COMING SOON"),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.secondary,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                            )
+                            Icon(Icons.Filled.Save, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("সেভ করুন")
                         }
                     }
-                    Text(
-                        text = AppStrings.t(
-                            lang,
-                            "এই মডিউলটি ভবিষ্যতের আপডেটে যুক্ত হবে (modules/bill_calculator/README.md)। এখানে config/settings.json থেকে প্রতি ইউনিট ট্যারিফ, ডিমান্ড চার্জ, ভ্যাট এবং প্রিপেইড টোকেনের খরচ হিসাব করা হবে।",
-                            "Placeholder reserved at modules/bill_calculator/README.md. It will use tariffs from config/settings.json for per-unit bill estimates, VAT, and prepaid token costs."
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.9f)
-                    )
+
+                    if (state.activeProjectName.isNotBlank()) {
+                        Text(
+                            text = "সক্রিয় প্রজেক্ট: ${state.activeProjectName}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+
+                    // Export PNG / PDF buttons
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = onExportImage,
+                            enabled = !state.isExporting,
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("export_image_button")
+                        ) {
+                            Icon(Icons.Filled.Image, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("ইমেজ শেয়ার", maxLines = 1)
+                        }
+                        OutlinedButton(
+                            onClick = onExportPdf,
+                            enabled = !state.isExporting,
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("export_pdf_button")
+                        ) {
+                            Icon(Icons.Filled.PictureAsPdf, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("PDF শেয়ার", maxLines = 1)
+                        }
+                    }
+
+                    if (state.projects.isEmpty()) {
+                        Text(
+                            text = "এখনো কোনো প্রজেক্ট সংরক্ষণ করা হয়নি। ক্লায়েন্টের নাম দিয়ে সংরক্ষণ করলে পরে যেকোনো সময় লোড ও শেয়ার করতে পারবেন।",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        state.projects.forEach { project ->
+                            val isActive = project.id == state.activeProjectId
+                            val totalW = project.loads.sumOf { it.totalWatts }
+                            val dailyKwh = project.loads.sumOf { it.dailyKwh }
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (isActive) {
+                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("project_item_${project.id}")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = project.name,
+                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = "${project.loads.size}টি লোড • ${AppStrings.formatWatts(totalW)} • ${AppStrings.formatKwh(dailyKwh)}/দিন",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    TextButton(
+                                        onClick = { onLoadProject(project) },
+                                        modifier = Modifier.heightIn(min = 48.dp)
+                                    ) {
+                                        Text(if (isActive) "চালু" else "লোড")
+                                    }
+                                    IconButton(onClick = { onDeleteProject(project.id) }) {
+                                        Icon(
+                                            imageVector = Icons.Filled.DeleteOutline,
+                                            contentDescription = "প্রজেক্ট মুছুন",
+                                            tint = MaterialTheme.colorScheme.error
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
 
-        // Editable Supply & Calculation Settings
+        // 3. Allowed Load (kW) — EMPTY by default (badge hidden until set)
+        item {
+            Surface(
+                shape = MaterialTheme.shapes.medium,
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Speed,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                        Text(
+                            text = "অনুমোদিত লোড (kW)",
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                    }
+                    Text(
+                        text = "ডিফল্টভাবে খালি থাকে। এখানে মান না দেওয়া পর্যন্ত মোট কারেন্ট ব্যাজের রঙ (সবুজ/হলুদ/লাল) দেখানো হবে না।",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedTextField(
+                        value = allowedKwText,
+                        onValueChange = { raw ->
+                            val clean = raw.filter { it.isDigit() || it == '.' }
+                            if (clean.count { it == '.' } <= 1) allowedKwText = clean.take(6)
+                        },
+                        label = { Text("অনুমোদিত লোড (kW) — ঐচ্ছিক") },
+                        placeholder = { Text("খালি থাকলে ব্যাজ দেখাবে না (যেমন: 3, 5)") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("setting_allowed_kw_input")
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                allowedKwText = ""
+                                onSaveAllowedLoadKw("")
+                            },
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("clear_allowed_kw_button")
+                        ) {
+                            Text("খালি করুন")
+                        }
+                        Button(
+                            onClick = { onSaveAllowedLoadKw(allowedKwText) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("save_allowed_kw_button")
+                        ) {
+                            Text("সংরক্ষণ করুন")
+                        }
+                    }
+                }
+            }
+        }
+
+        // 4. Optional VAT (%) & Demand Charge (Tk) — excluded from base bill calculation
+        item {
+            Surface(
+                shape = MaterialTheme.shapes.medium,
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "ঐচ্ছিক ভ্যাট ও ডিমান্ড চার্জ",
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    Text(
+                        text = "মূল বিদ্যুৎ বিল হিসাব থেকে ভ্যাট ও ডিমান্ড চার্জ বাদ রাখা হয়েছে। চাইলে এখানে আলাদাভাবে লিখতে পারেন (রেফারেন্স: ভ্যাট ${state.tariff.referenceVatPercent}%, ডিমান্ড চার্জ ${state.tariff.referenceDemandChargePerKw} Tk/kW)।",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = vatText,
+                            onValueChange = { raw ->
+                                val clean = raw.filter { it.isDigit() || it == '.' }
+                                if (clean.count { it == '.' } <= 1) vatText = clean.take(5)
+                            },
+                            label = { Text("ভ্যাট (%) — ঐচ্ছিক") },
+                            placeholder = { Text("খালি") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("optional_vat_input")
+                        )
+                        OutlinedTextField(
+                            value = demandText,
+                            onValueChange = { raw ->
+                                val clean = raw.filter { it.isDigit() || it == '.' }
+                                if (clean.count { it == '.' } <= 1) demandText = clean.take(7)
+                            },
+                            label = { Text("ডিমান্ড চার্জ (Tk)") },
+                            placeholder = { Text("খালি") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("optional_demand_input")
+                        )
+                    }
+                    Button(
+                        onClick = { onSaveOptionalExtras(vatText, demandText) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("save_optional_extras_button")
+                    ) {
+                        Text("ঐচ্ছিক মান সংরক্ষণ করুন")
+                    }
+                }
+            }
+        }
+
+        // 5. Tariff Slabs Editor + Sources (from tariff.json)
+        item {
+            Surface(
+                shape = MaterialTheme.shapes.medium,
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("tariff_settings_card")
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.ReceiptLong,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "বিদ্যুৎ বিল ট্যারিফ (tariff.json)",
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                            Text(
+                                text = "দাম হালনাগাদ: ${state.tariff.updatedDate}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+
+                    if (state.tariff.effectiveNoteBn.isNotBlank()) {
+                        Text(
+                            text = state.tariff.effectiveNoteBn,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            lineHeight = 18.sp
+                        )
+                    }
+
+                    state.tariff.slabs.forEach { slab ->
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = slab.labelBn,
+                                    style = MaterialTheme.typography.labelLarge
+                                )
+                                if (slab.uncertain) {
+                                    Surface(
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = if (dark) WarningAmberContainerDark else WarningAmberContainerLight
+                                    ) {
+                                        Text(
+                                            text = "অনিশ্চিত",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = if (dark) WarningOnAmberContainerDark else WarningOnAmberContainerLight,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                OutlinedTextField(
+                                    value = slabMinInputs[slab.id] ?: "%.2f".format(java.util.Locale.US, slab.effectiveMinRate),
+                                    onValueChange = { raw ->
+                                        val clean = raw.filter { it.isDigit() || it == '.' }
+                                        if (clean.count { it == '.' } <= 1) {
+                                            slabMinInputs[slab.id] = clean.take(6)
+                                            if (!slab.uncertain) {
+                                                slabMaxInputs[slab.id] = clean.take(6)
+                                            }
+                                        }
+                                    },
+                                    label = {
+                                        Text(if (slab.uncertain) "সর্বনিম্ন (Tk/kWh)" else "রেট (Tk/kWh)")
+                                    },
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("tariff_min_${slab.id}")
+                                )
+                                if (slab.uncertain) {
+                                    OutlinedTextField(
+                                        value = slabMaxInputs[slab.id] ?: "%.2f".format(java.util.Locale.US, slab.effectiveMaxRate),
+                                        onValueChange = { raw ->
+                                            val clean = raw.filter { it.isDigit() || it == '.' }
+                                            if (clean.count { it == '.' } <= 1) {
+                                                slabMaxInputs[slab.id] = clean.take(6)
+                                            }
+                                        },
+                                        label = { Text("সর্বোচ্চ (Tk/kWh)") },
+                                        singleLine = true,
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("tariff_max_${slab.id}")
+                                    )
+                                }
+                            }
+                            if (slab.noteBn.isNotBlank()) {
+                                Text(
+                                    text = slab.noteBn,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (slab.uncertain) WarningAmber else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = onResetTariff,
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("reset_tariff_button")
+                        ) {
+                            Icon(Icons.Filled.RestartAlt, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("ডিফল্ট")
+                        }
+                        Button(
+                            onClick = {
+                                val updated = state.tariff.slabs.map { slab ->
+                                    val minR = slabMinInputs[slab.id]?.toDoubleOrNull() ?: slab.effectiveMinRate
+                                    val maxR = if (slab.uncertain) {
+                                        slabMaxInputs[slab.id]?.toDoubleOrNull() ?: slab.effectiveMaxRate
+                                    } else minR
+                                    val lo = minOf(minR, maxR)
+                                    val hi = maxOf(minR, maxR)
+                                    slab.copy(
+                                        rate = lo,
+                                        minRate = lo,
+                                        maxRate = hi,
+                                        uncertain = (hi - lo) > 0.0001
+                                    )
+                                }
+                                onSaveTariffSlabs(updated)
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("save_tariff_button")
+                        ) {
+                            Icon(Icons.Filled.Save, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("ট্যারিফ সংরক্ষণ")
+                        }
+                    }
+
+                    // Source names list
+                    if (state.tariff.sources.isNotEmpty()) {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        Text(
+                            text = "তথ্যের সূত্র (Sources)",
+                            style = MaterialTheme.typography.labelLarge
+                        )
+                        state.tariff.sources.forEach { src ->
+                            Text(
+                                text = "• $src",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // 6. Editable Supply & Calculation Settings
         item {
             Surface(
                 shape = MaterialTheme.shapes.medium,
@@ -157,16 +637,12 @@ fun MoreScreen(
                             tint = MaterialTheme.colorScheme.primary
                         )
                         Text(
-                            text = AppStrings.t(lang, "সাপ্লাই ও হিসাবের সেটিংস", "Supply & Rule Settings"),
+                            text = "সাপ্লাই ও হিসাবের সেটিংস",
                             style = MaterialTheme.typography.titleMedium
                         )
                     }
                     Text(
-                        text = AppStrings.t(
-                            lang,
-                            "মূল ফাইল: config/wiring_rules.json ও config/settings.json",
-                            "Source files: config/wiring_rules.json & config/settings.json"
-                        ),
+                        text = "মূল ফাইল: config/wiring_rules.json ও config/settings.json",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -178,7 +654,7 @@ fun MoreScreen(
                         OutlinedTextField(
                             value = voltageText,
                             onValueChange = { voltageText = it.filter(Char::isDigit).take(3) },
-                            label = { Text(AppStrings.t(lang, "ভোল্টেজ (V)", "Voltage (V)")) },
+                            label = { Text("ভোল্টেজ (V)") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             singleLine = true,
                             modifier = Modifier
@@ -188,7 +664,7 @@ fun MoreScreen(
                         OutlinedTextField(
                             value = marginText,
                             onValueChange = { marginText = it.filter(Char::isDigit).take(3) },
-                            label = { Text(AppStrings.t(lang, "মার্জিন (%)", "Margin (%)")) },
+                            label = { Text("মার্জিন (%)") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             singleLine = true,
                             modifier = Modifier
@@ -204,7 +680,7 @@ fun MoreScreen(
                         OutlinedTextField(
                             value = sanctionedText,
                             onValueChange = { sanctionedText = it.filter(Char::isDigit).take(6) },
-                            label = { Text(AppStrings.t(lang, "অনুমোদিত লোড (W)", "Sanctioned (W)")) },
+                            label = { Text("ডিজাইন সীমা (W)") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             singleLine = true,
                             modifier = Modifier
@@ -216,7 +692,7 @@ fun MoreScreen(
                             onValueChange = { raw ->
                                 diversityText = raw.filter { it.isDigit() || it == '.' }.take(4)
                             },
-                            label = { Text(AppStrings.t(lang, "ডাইভার্সিটি (0.3–1)", "Diversity (0.3–1)")) },
+                            label = { Text("ডাইভার্সিটি (0.3–1)") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             singleLine = true,
                             modifier = Modifier
@@ -231,15 +707,13 @@ fun MoreScreen(
                     ) {
                         OutlinedButton(
                             onClick = onResetRules,
-                            modifier = Modifier.testTag("reset_rules_button")
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("reset_rules_button")
                         ) {
-                            Icon(
-                                imageVector = Icons.Filled.RestartAlt,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
+                            Icon(Icons.Filled.RestartAlt, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text(AppStrings.t(lang, "ডিফল্ট", "Defaults"))
+                            Text("ডিফল্ট")
                         }
                         Button(
                             onClick = {
@@ -252,22 +726,19 @@ fun MoreScreen(
                             },
                             modifier = Modifier
                                 .weight(1f)
+                                .heightIn(min = 48.dp)
                                 .testTag("save_rules_button")
                         ) {
-                            Icon(
-                                imageVector = Icons.Filled.Save,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
+                            Icon(Icons.Filled.Save, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text(AppStrings.t(lang, "সেটিংস সংরক্ষণ", "Save Settings"))
+                            Text("সেটিংস সংরক্ষণ")
                         }
                     }
                 }
             }
         }
 
-        // Auto-Update & GitHub Config Sync Card
+        // 7. Auto-Update & GitHub Config Sync Card
         item {
             Surface(
                 shape = MaterialTheme.shapes.medium,
@@ -294,7 +765,7 @@ fun MoreScreen(
                                 tint = MaterialTheme.colorScheme.primary
                             )
                             Text(
-                                text = AppStrings.t(lang, "আপডেট ও কনফিগ সিঙ্ক", "App Update & Config Sync"),
+                                text = "আপডেট ও কনফিগ সিঙ্ক",
                                 style = MaterialTheme.typography.titleMedium
                             )
                         }
@@ -305,16 +776,6 @@ fun MoreScreen(
                         )
                     }
 
-                    Text(
-                        text = AppStrings.t(
-                            lang,
-                            "অ্যাপটি প্রতিদিন একবার এবং চালু হলে config/version.json যাচাই করে। আপডেট করার সময় অ্যান্ড্রয়েডের নিয়মে ব্যবহারকারীকে একবার 'Install' বাটনে ট্যাপ করতে হয়।",
-                            "Checks config/version.json on start and once daily. Android requires one tap on 'Install' by the user — this cannot be skipped without Play Store or device-owner rights."
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -324,6 +785,7 @@ fun MoreScreen(
                             enabled = !state.isCheckingUpdate,
                             modifier = Modifier
                                 .weight(1f)
+                                .heightIn(min = 48.dp)
                                 .testTag("check_update_button")
                         ) {
                             if (state.isCheckingUpdate) {
@@ -333,17 +795,10 @@ fun MoreScreen(
                                     color = MaterialTheme.colorScheme.onPrimary
                                 )
                             } else {
-                                Icon(
-                                    imageVector = Icons.Filled.SystemUpdate,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
+                                Icon(Icons.Filled.SystemUpdate, contentDescription = null, modifier = Modifier.size(16.dp))
                             }
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = AppStrings.t(lang, "আপডেট দেখুন", "Check Update"),
-                                maxLines = 1
-                            )
+                            Text("আপডেট দেখুন", maxLines = 1)
                         }
 
                         OutlinedButton(
@@ -351,35 +806,42 @@ fun MoreScreen(
                             enabled = !state.isSyncingConfig,
                             modifier = Modifier
                                 .weight(1f)
+                                .heightIn(min = 48.dp)
                                 .testTag("sync_config_button")
                         ) {
                             if (state.isSyncingConfig) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(16.dp),
-                                    strokeWidth = 2.dp
-                                )
+                                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                             } else {
-                                Icon(
-                                    imageVector = Icons.Filled.CloudSync,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
+                                Icon(Icons.Filled.CloudSync, contentDescription = null, modifier = Modifier.size(16.dp))
                             }
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = AppStrings.t(lang, "কনফিগ সিঙ্ক", "Sync Rules"),
-                                maxLines = 1
-                            )
+                            Text("কনফিগ সিঙ্ক", maxLines = 1)
                         }
                     }
 
                     Text(
                         text = state.settings.versionUrl,
                         style = MonoSpecStyle.copy(
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 11.sp
                         )
                     )
                 }
+            }
+        }
+
+        // 8. Open About Screen
+        item {
+            OutlinedButton(
+                onClick = onOpenAbout,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .testTag("open_about_button")
+            ) {
+                Icon(Icons.Filled.Info, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(AppStrings.t(lang, "অ্যাপ সম্পর্কে (About)", "About App"))
             }
         }
 
@@ -388,6 +850,54 @@ fun MoreScreen(
             Spacer(modifier = Modifier.height(16.dp))
         }
     }
+
+    if (showSaveProjectDialog) {
+        SaveProjectDialog(
+            initialName = state.activeProjectName,
+            onDismiss = { showSaveProjectDialog = false },
+            onSave = { name ->
+                onSaveProject(name)
+                showSaveProjectDialog = false
+            }
+        )
+    }
 }
 
-// TODO: PART 2 — bill calculator (per-unit tariff from settings.json, bill estimate, token cost). Waiting for user input.
+@Composable
+private fun SaveProjectDialog(
+    initialName: String,
+    onDismiss: () -> Unit,
+    onSave: (String) -> Unit
+) {
+    var name by remember(initialName) { mutableStateOf(initialName) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("প্রজেক্ট সংরক্ষণ করুন") },
+        text = {
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                label = { Text("ক্লায়েন্ট বা বাসার নাম") },
+                placeholder = { Text("উদাহরণ: রহিম সাহেবের ফ্ল্যাট 3B") },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("project_name_input")
+            )
+        },
+        confirmButton = {
+            Button(
+                onClick = { if (name.isNotBlank()) onSave(name) },
+                enabled = name.isNotBlank(),
+                modifier = Modifier.testTag("confirm_save_project_button")
+            ) {
+                Text("সংরক্ষণ করুন")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("বাতিল")
+            }
+        }
+    )
+}

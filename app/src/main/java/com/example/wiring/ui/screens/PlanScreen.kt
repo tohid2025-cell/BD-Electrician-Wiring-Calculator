@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -22,12 +23,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Cable
 import androidx.compose.material.icons.filled.ElectricMeter
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.PictureAsPdf
+import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -71,6 +76,8 @@ import com.example.wiring.ui.components.mcbAccentColor
 @Composable
 fun PlanScreen(
     state: WireGuideUiState,
+    onExportImage: () -> Unit,
+    onExportPdf: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val lang = state.language
@@ -96,12 +103,21 @@ fun PlanScreen(
             )
         }
 
-        // 2. Sanctioned Load Warning / Bill Check Reminder
+        // 2. Electricity Bill & Slab Breakdown Card
+        item {
+            BillBreakdownCard(
+                state = state,
+                onExportImage = onExportImage,
+                onExportPdf = onExportPdf
+            )
+        }
+
+        // 3. Sanctioned Load Warning / Bill Check Reminder
         item {
             SanctionedLoadCard(main = main, language = lang)
         }
 
-        // 3. Visual DB Breaker Panel Strip
+        // 4. Visual DB Breaker Panel Strip
         item {
             DbPanelVisualStrip(
                 main = main,
@@ -110,7 +126,7 @@ fun PlanScreen(
             )
         }
 
-        // 4. Circuit Schedule Table
+        // 5. Circuit Schedule Table
         item {
             CircuitScheduleTable(
                 circuits = plan.circuits,
@@ -690,4 +706,269 @@ private fun TableCell(
             .width(width)
             .padding(end = if (alignEnd) 6.dp else 0.dp)
     )
+}
+
+@Composable
+private fun BillBreakdownCard(
+    state: WireGuideUiState,
+    onExportImage: () -> Unit,
+    onExportPdf: () -> Unit
+) {
+    val bill = state.bill
+    val dark = isSystemInDarkTheme()
+    val uncertainBg = if (dark) WarningAmberContainerDark else WarningAmberContainerLight
+    val uncertainFg = if (dark) WarningOnAmberContainerDark else WarningOnAmberContainerLight
+
+    Surface(
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("bill_breakdown_card")
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.ReceiptLong,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                    Column {
+                        Text(
+                            text = "বিদ্যুৎ বিল হিসাব (স্ল্যাব অনুযায়ী)",
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        Text(
+                            text = "দাম হালনাগাদ: ${state.tariff.updatedDate}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+                if (bill.hasUncertainty) {
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = uncertainBg
+                    ) {
+                        Text(
+                            text = "অনিশ্চিত",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = uncertainFg,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+            }
+
+            // Daily kWh & Monthly Units
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Column(modifier = Modifier.padding(10.dp)) {
+                        Text("দৈনিক ব্যবহার", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(AppStrings.formatKwh(bill.dailyKwh), style = MonoSpecStyle.copy(fontSize = 13.5.sp, fontWeight = FontWeight.Bold))
+                    }
+                }
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Column(modifier = Modifier.padding(10.dp)) {
+                        Text("মাসিক ইউনিট (×30)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("${AppStrings.formatUnits(bill.monthlyUnits)} kWh", style = MonoSpecStyle.copy(fontSize = 13.5.sp, fontWeight = FontWeight.Bold))
+                    }
+                }
+            }
+
+            // Slab by slab table
+            if (bill.slabCharges.isEmpty()) {
+                Text(
+                    text = "কোনো দৈনিক ঘণ্টা সেট করা হয়নি। প্রতিটি লোডে 'দিনে কতক্ষণ চলে' লিখলে বিল হিসাব হবে।",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                bill.slabCharges.forEach { sc ->
+                    val rateLabel = AppStrings.formatRateRange(sc.slab.effectiveMinRate, sc.slab.effectiveMaxRate)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = sc.slab.labelBn,
+                                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold)
+                                )
+                                if (sc.slab.uncertain && sc.slab.hasRange) {
+                                    Surface(
+                                        shape = RoundedCornerShape(4.dp),
+                                        color = uncertainBg
+                                    ) {
+                                        Text(
+                                            text = "অনিশ্চিত",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp, fontWeight = FontWeight.Bold),
+                                            color = uncertainFg,
+                                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                        )
+                                    }
+                                }
+                            }
+                            Text(
+                                text = "${AppStrings.formatUnits(sc.units)} ইউনিট × $rateLabel",
+                                style = MonoSpecStyle.copy(fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            )
+                        }
+                        Text(
+                            text = AppStrings.formatTkRange(sc.minCostTk, sc.maxCostTk),
+                            style = MonoSpecStyle.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                        )
+                    }
+                }
+            }
+
+            // Daily & Monthly total cost (excluding VAT & demand charge)
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = if (bill.hasUncertainty) uncertainBg else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "দৈনিক খরচ (ভ্যাট/ডিমান্ড ছাড়া)",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (bill.hasUncertainty) uncertainFg else MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                        Text(
+                            text = AppStrings.formatTkRange(bill.minDailyTk, bill.maxDailyTk),
+                            style = MonoSpecStyle.copy(fontSize = 13.sp, fontWeight = FontWeight.Bold),
+                            color = if (bill.hasUncertainty) uncertainFg else MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "মাসিক বিল (30 দিন)",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = if (bill.hasUncertainty) uncertainFg else MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                        Text(
+                            text = AppStrings.formatTkRange(bill.minMonthlyTk, bill.maxMonthlyTk),
+                            style = MonoSpecStyle.copy(fontSize = 15.sp, fontWeight = FontWeight.Bold),
+                            color = if (bill.hasUncertainty) uncertainFg else MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    }
+                }
+            }
+
+            // Optional VAT / Demand Charge lines ONLY if entered by user
+            if (bill.optionalMinTotalWithExtrasTk != null && bill.optionalMaxTotalWithExtrasTk != null) {
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        bill.optionalVatPercent?.takeIf { it > 0 }?.let { vat ->
+                            Text(
+                                text = "ঐচ্ছিক ভ্যাট ($vat%): ${AppStrings.formatTkRange(bill.optionalMinVatTk ?: 0.0, bill.optionalMaxVatTk ?: 0.0)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        bill.optionalDemandChargeTk?.takeIf { it > 0 }?.let { demand ->
+                            Text(
+                                text = "ঐচ্ছিক ডিমান্ড চার্জ: ${AppStrings.formatTk(demand)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Text(
+                            text = "ঐচ্ছিক চার্জসহ আনুমানিক মোট: ${
+                                AppStrings.formatTkRange(
+                                    bill.optionalMinTotalWithExtrasTk!!,
+                                    bill.optionalMaxTotalWithExtrasTk!!
+                                )
+                            }",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
+                        )
+                    }
+                }
+            }
+
+            Text(
+                text = "ভ্যাট ও ডিমান্ড চার্জ মূল হিসাবের বাইরে রাখা হয়েছে। সেটিংস থেকে রেট পরিবর্তন ও ঐচ্ছিক ভ্যাট/ডিমান্ড যোগ করা যাবে।",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            // Share report actions
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onExportImage,
+                    enabled = !state.isExporting,
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag("plan_export_image_button")
+                ) {
+                    Icon(Icons.Filled.Image, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("ইমেজ শেয়ার", maxLines = 1)
+                }
+                OutlinedButton(
+                    onClick = onExportPdf,
+                    enabled = !state.isExporting,
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag("plan_export_pdf_button")
+                ) {
+                    Icon(Icons.Filled.PictureAsPdf, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("PDF শেয়ার", maxLines = 1)
+                }
+            }
+        }
+    }
 }
