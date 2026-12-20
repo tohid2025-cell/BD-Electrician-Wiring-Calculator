@@ -1,7 +1,7 @@
 {
-  "versionCode": 3,
-  "versionName": "1.0.3",
+  "versionCode": 4,
+  "versionName": "1.0.4",
   "apkUrl": "https://github.com/<user>/<repo>/releases/latest/download/app-release.apk",
-  "changelog_bn": "বাইনারি ফাইলের পরিবর্তে প্লেইন-টেক্সট base64 (signing/release.keystore.b64) হিসেবে স্থায়ী কীস্টোর সংরক্ষণ, CI ও Gradle এ স্বয়ংক্রিয় ডিকোড, SHA-256 যাচাই এবং সম্পূর্ণ পাইপলাইন মেরামত।",
-  "changelog_en": "Stored the permanent release keystore as plain-text base64 under signing/ (with auto-decode in CI and Gradle), removed binary sync issues, updated pipeline verification, and attached version.json to GitHub Releases."
+  "changelog_bn": "Robolectric 4.16.1 এর SDK 36 (Android 16) টেস্টের জন্য GitHub Actions JDK 17 থেকে JDK 21 (Temurin) এ উন্নীত করা হয়েছে, ফলে DefaultSdkProvider.java:170 ত্রুটি সমাধান হয়েছে।",
+  "changelog_en": "Upgraded GitHub Actions from JDK 17 to JDK 21 (Temurin) because Robolectric 4.16.1 requires Java 21 for Android SDK 36 (fixing DefaultSdkProvider.java:170 UnsupportedOperationException)."
 }

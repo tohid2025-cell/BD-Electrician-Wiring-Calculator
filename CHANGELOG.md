@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.0.4] - 2026-12-20
+### বাংলা
+- `ExampleRobolectricTest` এর `UnsupportedOperationException (DefaultSdkProvider.java:170)` ত্রুটির প্রকৃত কারণ চিহ্নিত ও সমাধান করা হয়েছে: Robolectric `4.16.1` এর Android SDK `36` স্যান্ডবক্স চালাতে Java 21 প্রয়োজন, অথচ GitHub Actions এ JDK 17 ছিল।
+- `.github/workflows/build.yml` এ `actions/setup-java@v4` কে `java-version: "17"` থেকে `java-version: "21"` (Temurin 21) এ উন্নীত করা হয়েছে।
+- কোনো টেস্ট বাদ বা দুর্বল করা হয়নি; `robolectric.properties` (`sdk=36`) ও `@Config(sdk = [36])` অক্ষত রাখা হয়েছে।
+- `.github/scripts/build_release.sh` এ সক্রিয় Java সংস্করণ লগ করা এবং `versionCode` বাড়িয়ে `4` (`1.0.4`) করা হয়েছে।
+
+### English
+- Fixed `ExampleRobolectricTest` failure (`java.lang.UnsupportedOperationException at DefaultSdkProvider.java:170`): bytecode inspection confirmed Robolectric `4.16.1` requires **Java 21** for Android SDK `36` (`Android SDK 36 requires Java 21 (have Java 17)`), while CI was running JDK 17.
+- Upgraded `actions/setup-java@v4` in `.github/workflows/build.yml` from `java-version: "17"` to `java-version: "21"` (Temurin 21).
+- Kept all tests intact (`robolectric.properties` `sdk=36` and `@Config(sdk = [36])`); no tests were deleted, skipped, or weakened.
+- Logged active `java -version` in `.github/scripts/build_release.sh` and bumped `versionCode` to `4` (`1.0.4`).
+
 ## [1.0.3] - 2026-12-20
 ### বাংলা
 - বাইনারি কীস্টোর গিটহাবে সিঙ্ক না হওয়ার সমস্যা সমাধানে স্থায়ী কীস্টোরটি প্লেইন-টেক্সট base64 (`signing/release.keystore.b64`) হিসেবে রাখা হয়েছে, সাথে `signing/keystore.properties` ও `signing/release.keystore.sha256` (আগের একই কীস্টোর, নতুন করে তৈরি করা হয়নি)।

@@ -14,6 +14,9 @@ else
   exit 1
 fi
 
+echo "ব্যবহৃত Java সংস্করণ / Active Java version:"
+java -version 2>&1 || true
+
 case "$MODE" in
   test)
     echo "ইউনিট টেস্ট চালানো হচ্ছে / Running unit tests..."

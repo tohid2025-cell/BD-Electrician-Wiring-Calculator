@@ -1,6 +1,6 @@
 # WireGuide BD (ওয়্যারগাইড বিডি)
 
-> সর্বশেষ সংস্করণ / Latest Version: **v1.0.3** (code `3`)
+> সর্বশেষ সংস্করণ / Latest Version: **v1.0.4** (code `4`)
 
 ---
 
@@ -38,6 +38,12 @@
 4. **গুরুত্বপূর্ণ:** অ্যান্ড্রয়েড নিরাপত্তার কারণে ব্যবহারকারীকে অবশ্যই **"Install"** বাটনে একবার ট্যাপ করতে হবে। Play Store বা Device Owner অধিকার ছাড়া এটি স্বয়ংক্রিয়ভাবে এড়ানো সম্ভব নয়।
 
 ### সর্বশেষ পরিবর্তনসমূহ
+#### v1.0.4 (2026-12-20)
+- `ExampleRobolectricTest` এর `UnsupportedOperationException (DefaultSdkProvider.java:170)` ত্রুটির প্রকৃত কারণ চিহ্নিত ও সমাধান করা হয়েছে: Robolectric `4.16.1` এর Android SDK `36` স্যান্ডবক্স চালাতে Java 21 প্রয়োজন, অথচ GitHub Actions এ JDK 17 ছিল।
+- `.github/workflows/build.yml` এ `actions/setup-java@v4` কে `java-version: "17"` থেকে `java-version: "21"` (Temurin 21) এ উন্নীত করা হয়েছে।
+- কোনো টেস্ট বাদ বা দুর্বল করা হয়নি; `robolectric.properties` (`sdk=36`) ও `@Config(sdk = [36])` অক্ষত রাখা হয়েছে।
+- `.github/scripts/build_release.sh` এ সক্রিয় Java সংস্করণ লগ করা এবং `versionCode` বাড়িয়ে `4` (`1.0.4`) করা হয়েছে।
+
 #### v1.0.3 (2026-12-20)
 - বাইনারি কীস্টোর গিটহাবে সিঙ্ক না হওয়ার সমস্যা সমাধানে স্থায়ী কীস্টোরটি প্লেইন-টেক্সট base64 (`signing/release.keystore.b64`) হিসেবে রাখা হয়েছে, সাথে `signing/keystore.properties` ও `signing/release.keystore.sha256` (আগের একই কীস্টোর, নতুন করে তৈরি করা হয়নি)।
 - `.gitignore` থেকে `signing/` ফাইলগুলোকে সুরক্ষিত রেখে ডিকোড করা বাইনারি `app/release.keystore` কে git-এর বাইরে রাখা হয়েছে।
@@ -103,6 +109,12 @@
 5. **Note:** Android requires one tap on **"Install"** by the user. This cannot be skipped without Play Store or device-owner rights.
 
 ### Latest Changes
+#### v1.0.4 (2026-12-20)
+- Fixed `ExampleRobolectricTest` failure (`java.lang.UnsupportedOperationException at DefaultSdkProvider.java:170`): bytecode inspection confirmed Robolectric `4.16.1` requires **Java 21** for Android SDK `36` (`Android SDK 36 requires Java 21 (have Java 17)`), while CI was running JDK 17.
+- Upgraded `actions/setup-java@v4` in `.github/workflows/build.yml` from `java-version: "17"` to `java-version: "21"` (Temurin 21).
+- Kept all tests intact (`robolectric.properties` `sdk=36` and `@Config(sdk = [36])`); no tests were deleted, skipped, or weakened.
+- Logged active `java -version` in `.github/scripts/build_release.sh` and bumped `versionCode` to `4` (`1.0.4`).
+
 #### v1.0.3 (2026-12-20)
 - Fixed missing binary keystore in GitHub by storing the exact same permanent keystore as plain-text ASCII base64 at `signing/release.keystore.b64`, alongside `signing/keystore.properties` and `signing/release.keystore.sha256` (not regenerated).
 - Updated `.gitignore` with explicit `!signing/...` exceptions while keeping the decoded binary `app/release.keystore` out of git.
@@ -139,7 +151,7 @@
 | :--- | :--- |
 | **Plain-text keystore (no Secrets):** The permanent release keystore (RSA 2048, 10,000 days, alias `release`) is stored as plain ASCII base64 at `signing/release.keystore.b64`, with `signing/keystore.properties` and `signing/release.keystore.sha256`. The decoded binary `app/release.keystore` stays gitignored and is recreated automatically before every build. Do **not** regenerate or overwrite these files. | **প্লেইন-টেক্সট কীস্টোর (কোনো Secret নেই):** স্থায়ী রিলিজ কীস্টোর (RSA 2048, ১০,০০০ দিন, alias `release`) প্লেইন ASCII base64 আকারে `signing/release.keystore.b64` ফাইলে রাখা আছে, সাথে `signing/keystore.properties` ও `signing/release.keystore.sha256`। ডিকোড করা বাইনারি `app/release.keystore` গিট-ইগনোরড থাকে এবং প্রতিটি বিল্ডের আগে স্বয়ংক্রিয়ভাবে তৈরি হয়। এগুলো পুনরায় তৈরি বা পরিবর্তন করবেন না। |
 | **Auto-decode & fingerprint guard:** CI runs `.github/scripts/prepare_keystore.sh` then `verify_keystore.sh`, and `app/build.gradle.kts` also auto-decodes `signing/release.keystore.b64` for local/AI Studio builds. Final `app-release.apk` is verified with `apksigner` against `signing/release.keystore.sha256`. | **স্বয়ংক্রিয় ডিকোড ও ফিঙ্গারপ্রিন্ট যাচাই:** CI প্রথমে `.github/scripts/prepare_keystore.sh` ও পরে `verify_keystore.sh` চালায়, এবং লোকাল/AI Studio বিল্ডের জন্য `app/build.gradle.kts` নিজেই ডিকোড করে নেয়। তৈরি হওয়া `app-release.apk` `apksigner` দিয়ে `signing/release.keystore.sha256` এর সাথে মেলানো হয়। |
-| **Workflow & scripts:** `.github/workflows/build.yml` (`build-and-release`) runs on push to `main` and manual **Run workflow** (`workflow_dispatch`). All scripts live in `.github/scripts/` and are invoked with `bash`/`node`: SDK setup (`platform-tools`, `platforms;android-37.0`, `build-tools;37.0.0`), keystore decode/check, config sync, unit tests, release APK build (`build_release.sh`), APK signature check, and GitHub Release upload of `app-release.apk` + `config/version.json` (`permissions: contents: write`). | **ওয়ার্কফ্লো ও স্ক্রিপ্ট:** `.github/workflows/build.yml` (`build-and-release`) `main` ব্রাঞ্চে পুশ করলে বা ম্যানুয়াল **Run workflow** বাটনে চলে। সব স্ক্রিপ্ট `.github/scripts/` এ আছে এবং `bash`/`node` দিয়ে চালানো হয়: SDK সেটআপ, কীস্টোর ডিকোড/যাচাই, কনফিগ সিঙ্ক, ইউনিট টেস্ট, রিলিজ বিল্ড, সিগনেচার যাচাই এবং `app-release.apk` ও `config/version.json` সহ GitHub Release আপলোড। |
+| **Workflow & scripts:** `.github/workflows/build.yml` (`build-and-release`) runs on **JDK 21 (Temurin)** (required by Robolectric `4.16.1` for SDK 36) on push to `main` and manual **Run workflow** (`workflow_dispatch`). All scripts live in `.github/scripts/` and are invoked with `bash`/`node`: SDK setup (`platform-tools`, `platforms;android-37.0`, `build-tools;37.0.0`), keystore decode/check, config sync, unit tests, release APK build (`build_release.sh`), APK signature check, and GitHub Release upload of `app-release.apk` + `config/version.json` (`permissions: contents: write`). | **ওয়ার্কফ্লো ও স্ক্রিপ্ট:** `.github/workflows/build.yml` (`build-and-release`) **JDK 21 (Temurin)** এ চলে (Robolectric `4.16.1` এর SDK 36 এর জন্য প্রয়োজনীয়) — `main` ব্রাঞ্চে পুশ করলে বা ম্যানুয়াল **Run workflow** বাটনে। সব স্ক্রিপ্ট `.github/scripts/` এ আছে এবং `bash`/`node` দিয়ে চালানো হয়: SDK সেটআপ, কীস্টোর ডিকোড/যাচাই, কনফিগ সিঙ্ক, ইউনিট টেস্ট, রিলিজ বিল্ড, সিগনেচার যাচাই এবং `app-release.apk` ও `config/version.json` সহ GitHub Release আপলোড। |
 | **Version & updates:** Keep `applicationId` fixed (`com.aistudio.wireguidebd.kqzmtp`) and strictly increase `versionCode` in both `app/build.gradle.kts` and `config/version.json` for every release. | **ভার্সন ও আপডেট:** `applicationId` সবসময় একই (`com.aistudio.wireguidebd.kqzmtp`) রাখুন এবং প্রতি রিলিজে `app/build.gradle.kts` ও `config/version.json` এ `versionCode` অবশ্যই বাড়িয়ে দিন। |
 | **Honest limit:** Because the base64 keystore and `signing/keystore.properties` are public in the repository, anyone with repo access can read and use the signing key. This is acceptable **only for a personal app**, not for Google Play or sensitive multi-user distribution. | **সতর্ক সীমাবদ্ধতা:** base64 কীস্টোর ও `signing/keystore.properties` রিপোতে পাবলিক থাকায় রিপোর অ্যাক্সেস আছে এমন যে কেউ এটি পড়তে ও ব্যবহার করতে পারে। এটি শুধুমাত্র **ব্যক্তিগত অ্যাপের জন্য** গ্রহণযোগ্য, Play Store বা সংবেদনশীল পাবলিক অ্যাপের জন্য নয়। |
 
