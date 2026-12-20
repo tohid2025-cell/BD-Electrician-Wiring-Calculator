@@ -1,6 +1,6 @@
 # WireGuide BD (ওয়্যারগাইড বিডি)
 
-> সর্বশেষ সংস্করণ / Latest Version: **v1.0.0** (code `1`)
+> সর্বশেষ সংস্করণ / Latest Version: **v1.0.2** (code `2`)
 
 ---
 
@@ -38,6 +38,14 @@
 4. **গুরুত্বপূর্ণ:** অ্যান্ড্রয়েড নিরাপত্তার কারণে ব্যবহারকারীকে অবশ্যই **"Install"** বাটনে একবার ট্যাপ করতে হবে। Play Store বা Device Owner অধিকার ছাড়া এটি স্বয়ংক্রিয়ভাবে এড়ানো সম্ভব নয়।
 
 ### সর্বশেষ পরিবর্তনসমূহ
+#### v1.0.2 (2026-12-20)
+- GitHub Secrets ছাড়া বিল্ড করার জন্য একটি স্থায়ী রিলিজ কীস্টোর (`app/release.keystore`), কনফিগ (`keystore.properties`) এবং ফিঙ্গারপ্রিন্ট (`app/release.keystore.sha256`) রিপোতে যোগ করা হয়েছে।
+- `ANDROID_KEYSTORE_BASE64` ডিকোড ও অস্থায়ী কীস্টোর ডিলিট ধাপ বাদ দিয়ে `app/build.gradle.kts` থেকে সরাসরি কমিটকৃত কীস্টোর পড়ার ব্যবস্থা করা হয়েছে (AI Studio বিল্ডের `signingConfigs` অক্ষত রেখে)।
+- `versionCode` বাড়িয়ে `2` (`1.0.2`) করা হয়েছে যাতে পরবর্তী অটো-আপডেট কাজ করে।
+- Android SDK সেটআপ স্ক্রিপ্ট `platforms;android-37.0` ও `build-tools;37.0.0` এ আপডেট করা হয়েছে (অপ্রচলিত `tools` প্যাকেজ ছাড়া)।
+- CI ওয়ার্কফ্লোতে স্ক্রিপ্টগুলো `.github/scripts/` ফোল্ডারে আলাদা করা হয়েছে এবং ইউনিট টেস্ট, কীস্টোর SHA-256 যাচাই ও APK সিগনেচার যাচাই ধাপ যোগ করা হয়েছে।
+- সীমাবদ্ধতা: কীস্টোরটি রিপোতে সবার জন্য দৃশ্যমান (পাবলিক), যা শুধুমাত্র ব্যক্তিগত অ্যাপের জন্য গ্রহণযোগ্য।
+
 #### v1.0.1 (2026-12-20)
 - GitHub Actions বিল্ডে "Failed to find package 'tools'" ত্রুটি ঠিক করা হয়েছে।
 - `android-actions/setup-android` অ্যাকশন বাদ দিয়ে রানারের পূর্ব-ইনস্টলকৃত `$ANDROID_HOME` এর `sdkmanager` ব্যবহার করে সরাসরি লাইসেন্স গ্রহণ এবং শুধু `platform-tools`, `platforms;android-34`, `build-tools;34.0.0` ইনস্টল করার ব্যবস্থা করা হয়েছে।
@@ -88,6 +96,14 @@
 5. **Note:** Android requires one tap on **"Install"** by the user. This cannot be skipped without Play Store or device-owner rights.
 
 ### Latest Changes
+#### v1.0.2 (2026-12-20)
+- Added a permanent release keystore (`app/release.keystore`), `keystore.properties`, and expected SHA-256 fingerprint (`app/release.keystore.sha256`) so builds require zero GitHub Secrets.
+- Removed the `ANDROID_KEYSTORE_BASE64` decode and temp keystore delete steps; configured `app/build.gradle.kts` to fall back to `keystore.properties` while keeping AI Studio's original `signingConfigs` untouched.
+- Bumped `versionCode` to `2` (`1.0.2`) for strictly increasing in-app update compatibility.
+- Updated SDK setup script to install `platform-tools`, `platforms;android-37.0`, and `build-tools;37.0.0` (matching `compileSdk = 37`, no obsolete `tools` package).
+- Extracted workflow logic into `.github/scripts/` and added CI steps for keystore SHA-256 check, unit tests, and APK signer verification against `app/release.keystore.sha256`.
+- Honest limit: the keystore is public in the repo, which is acceptable only for a personal app.
+
 #### v1.0.1 (2026-12-20)
 - Fixed GitHub Actions Android SDK failure ("Failed to find package 'tools'").
 - Removed `android-actions/setup-android` and switched to the runner's preinstalled `$ANDROID_HOME` `sdkmanager` to accept licenses and install only `platform-tools`, `platforms;android-34`, and `build-tools;34.0.0`.
@@ -100,6 +116,18 @@
 - Bilingual troubleshooting guide covering 7 common wiring problems and mandatory safety notice on every result screen.
 - Editable `config/settings.json`, `config/wiring_rules.json`, and `config/version.json` support with in-app update checking.
 - Added placeholder for Part 2 (Electricity Bill Calculator).
+
+---
+
+## Signing, Building & Security Note / সাইন, বিল্ড ও নিরাপত্তা নোট
+
+| English | বাংলা |
+| :--- | :--- |
+| **No GitHub Secrets required:** A single permanent release keystore (`app/release.keystore`, RSA 2048, validity 10,000 days, alias `release`) and `keystore.properties` are committed in this repo. Do **not** regenerate or overwrite them, otherwise existing installs cannot update. | **কোনো GitHub Secret প্রয়োজন নেই:** একটি স্থায়ী রিলিজ কীস্টোর (`app/release.keystore`, RSA 2048, মেয়াদ ১০,০০০ দিন, alias `release`) ও `keystore.properties` সরাসরি রিপোতে রাখা হয়েছে। এগুলো কখনো পুনরায় তৈরি বা পরিবর্তন করবেন না, নইলে পুরোনো অ্যাপ আপডেট হবে না। |
+| **Fingerprint guard:** `app/release.keystore.sha256` stores the expected certificate SHA-256. GitHub Actions checks both the keystore and the final `app-release.apk` signer via `apksigner` before uploading. | **ফিঙ্গারপ্রিন্ট যাচাই:** `app/release.keystore.sha256` ফাইলে সঠিক SHA-256 সংরক্ষিত আছে। GitHub Actions আপলোডের আগে কীস্টোর ও তৈরি হওয়া `app-release.apk` উভয়ই যাচাই করে। |
+| **Workflow & scripts:** `.github/workflows/build.yml` (`build-and-release`) runs on push to `main` and manual **Run workflow** (`workflow_dispatch`). Helper scripts live in `.github/scripts/`: SDK setup (`platform-tools`, `platforms;android-37.0`, `build-tools;37.0.0`), keystore check, config sync, unit tests, release APK build, APK signature check, and GitHub Release upload (`permissions: contents: write`). | **ওয়ার্কফ্লো ও স্ক্রিপ্ট:** `.github/workflows/build.yml` (`build-and-release`) `main` ব্রাঞ্চে পুশ করলে বা ম্যানুয়াল **Run workflow** বাটনে চলে। সব স্ক্রিপ্ট `.github/scripts/` ফোল্ডারে আছে: SDK সেটআপ, কীস্টোর যাচাই, কনফিগ সিঙ্ক, ইউনিট টেস্ট, রিলিজ APK বিল্ড, সিগনেচার যাচাই এবং GitHub Release আপলোড। |
+| **Version & updates:** Keep `applicationId` fixed (`com.aistudio.wireguidebd.kqzmtp`) and strictly increase `versionCode` in both `app/build.gradle.kts` and `config/version.json` for every release. | **ভার্সন ও আপডেট:** `applicationId` সবসময় একই (`com.aistudio.wireguidebd.kqzmtp`) রাখুন এবং প্রতি রিলিজে `app/build.gradle.kts` ও `config/version.json` এ `versionCode` অবশ্যই বাড়িয়ে দিন। |
+| **Honest limit:** Because the keystore and `keystore.properties` are committed in the repository, anyone with access to the repo can read the signing key. This is acceptable **only for a personal app**, not for Google Play or sensitive multi-user distribution. | **সতর্ক সীমাবদ্ধতা:** কীস্টোর ও `keystore.properties` রিপোতে কমিট থাকায় রিপোর অ্যাক্সেস আছে এমন যে কেউ এটি দেখতে পারে। এটি শুধুমাত্র **ব্যক্তিগত অ্যাপের জন্য** গ্রহণযোগ্য, Play Store বা সংবেদনশীল পাবলিক অ্যাপের জন্য নয়। |
 
 ---
 *This README is automatically regenerated from `CHANGELOG.md` by `scripts/update_readme.js`.*

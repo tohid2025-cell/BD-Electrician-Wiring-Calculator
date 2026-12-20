@@ -154,6 +154,18 @@ ${bnChanges}
 ${enChanges}
 
 ---
+
+## Signing, Building & Security Note / সাইন, বিল্ড ও নিরাপত্তা নোট
+
+| English | বাংলা |
+| :--- | :--- |
+| **No GitHub Secrets required:** A single permanent release keystore (\`app/release.keystore\`, RSA 2048, validity 10,000 days, alias \`release\`) and \`keystore.properties\` are committed in this repo. Do **not** regenerate or overwrite them, otherwise existing installs cannot update. | **কোনো GitHub Secret প্রয়োজন নেই:** একটি স্থায়ী রিলিজ কীস্টোর (\`app/release.keystore\`, RSA 2048, মেয়াদ ১০,০০০ দিন, alias \`release\`) ও \`keystore.properties\` সরাসরি রিপোতে রাখা হয়েছে। এগুলো কখনো পুনরায় তৈরি বা পরিবর্তন করবেন না, নইলে পুরোনো অ্যাপ আপডেট হবে না। |
+| **Fingerprint guard:** \`app/release.keystore.sha256\` stores the expected certificate SHA-256. GitHub Actions checks both the keystore and the final \`app-release.apk\` signer via \`apksigner\` before uploading. | **ফিঙ্গারপ্রিন্ট যাচাই:** \`app/release.keystore.sha256\` ফাইলে সঠিক SHA-256 সংরক্ষিত আছে। GitHub Actions আপলোডের আগে কীস্টোর ও তৈরি হওয়া \`app-release.apk\` উভয়ই যাচাই করে। |
+| **Workflow & scripts:** \`.github/workflows/build.yml\` (\`build-and-release\`) runs on push to \`main\` and manual **Run workflow** (\`workflow_dispatch\`). Helper scripts live in \`.github/scripts/\`: SDK setup (\`platform-tools\`, \`platforms;android-37.0\`, \`build-tools;37.0.0\`), keystore check, config sync, unit tests, release APK build, APK signature check, and GitHub Release upload (\`permissions: contents: write\`). | **ওয়ার্কফ্লো ও স্ক্রিপ্ট:** \`.github/workflows/build.yml\` (\`build-and-release\`) \`main\` ব্রাঞ্চে পুশ করলে বা ম্যানুয়াল **Run workflow** বাটনে চলে। সব স্ক্রিপ্ট \`.github/scripts/\` ফোল্ডারে আছে: SDK সেটআপ, কীস্টোর যাচাই, কনফিগ সিঙ্ক, ইউনিট টেস্ট, রিলিজ APK বিল্ড, সিগনেচার যাচাই এবং GitHub Release আপলোড। |
+| **Version & updates:** Keep \`applicationId\` fixed (\`com.aistudio.wireguidebd.kqzmtp\`) and strictly increase \`versionCode\` in both \`app/build.gradle.kts\` and \`config/version.json\` for every release. | **ভার্সন ও আপডেট:** \`applicationId\` সবসময় একই (\`com.aistudio.wireguidebd.kqzmtp\`) রাখুন এবং প্রতি রিলিজে \`app/build.gradle.kts\` ও \`config/version.json\` এ \`versionCode\` অবশ্যই বাড়িয়ে দিন। |
+| **Honest limit:** Because the keystore and \`keystore.properties\` are committed in the repository, anyone with access to the repo can read the signing key. This is acceptable **only for a personal app**, not for Google Play or sensitive multi-user distribution. | **সতর্ক সীমাবদ্ধতা:** কীস্টোর ও \`keystore.properties\` রিপোতে কমিট থাকায় রিপোর অ্যাক্সেস আছে এমন যে কেউ এটি দেখতে পারে। এটি শুধুমাত্র **ব্যক্তিগত অ্যাপের জন্য** গ্রহণযোগ্য, Play Store বা সংবেদনশীল পাবলিক অ্যাপের জন্য নয়। |
+
+---
 *This README is automatically regenerated from \`CHANGELOG.md\` by \`scripts/update_readme.js\`.*
 *// TODO: PART 2 — bill calculator (per-unit tariff from settings.json, bill estimate, token cost). Waiting for user input.*
 `;

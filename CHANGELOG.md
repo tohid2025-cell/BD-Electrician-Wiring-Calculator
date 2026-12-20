@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.0.2] - 2026-12-20
+### বাংলা
+- GitHub Secrets ছাড়া বিল্ড করার জন্য একটি স্থায়ী রিলিজ কীস্টোর (`app/release.keystore`), কনফিগ (`keystore.properties`) এবং ফিঙ্গারপ্রিন্ট (`app/release.keystore.sha256`) রিপোতে যোগ করা হয়েছে।
+- `ANDROID_KEYSTORE_BASE64` ডিকোড ও অস্থায়ী কীস্টোর ডিলিট ধাপ বাদ দিয়ে `app/build.gradle.kts` থেকে সরাসরি কমিটকৃত কীস্টোর পড়ার ব্যবস্থা করা হয়েছে (AI Studio বিল্ডের `signingConfigs` অক্ষত রেখে)।
+- `versionCode` বাড়িয়ে `2` (`1.0.2`) করা হয়েছে যাতে পরবর্তী অটো-আপডেট কাজ করে।
+- Android SDK সেটআপ স্ক্রিপ্ট `platforms;android-37.0` ও `build-tools;37.0.0` এ আপডেট করা হয়েছে (অপ্রচলিত `tools` প্যাকেজ ছাড়া)।
+- CI ওয়ার্কফ্লোতে স্ক্রিপ্টগুলো `.github/scripts/` ফোল্ডারে আলাদা করা হয়েছে এবং ইউনিট টেস্ট, কীস্টোর SHA-256 যাচাই ও APK সিগনেচার যাচাই ধাপ যোগ করা হয়েছে।
+- সীমাবদ্ধতা: কীস্টোরটি রিপোতে সবার জন্য দৃশ্যমান (পাবলিক), যা শুধুমাত্র ব্যক্তিগত অ্যাপের জন্য গ্রহণযোগ্য।
+
+### English
+- Added a permanent release keystore (`app/release.keystore`), `keystore.properties`, and expected SHA-256 fingerprint (`app/release.keystore.sha256`) so builds require zero GitHub Secrets.
+- Removed the `ANDROID_KEYSTORE_BASE64` decode and temp keystore delete steps; configured `app/build.gradle.kts` to fall back to `keystore.properties` while keeping AI Studio's original `signingConfigs` untouched.
+- Bumped `versionCode` to `2` (`1.0.2`) for strictly increasing in-app update compatibility.
+- Updated SDK setup script to install `platform-tools`, `platforms;android-37.0`, and `build-tools;37.0.0` (matching `compileSdk = 37`, no obsolete `tools` package).
+- Extracted workflow logic into `.github/scripts/` and added CI steps for keystore SHA-256 check, unit tests, and APK signer verification against `app/release.keystore.sha256`.
+- Honest limit: the keystore is public in the repo, which is acceptable only for a personal app.
+
 ## [1.0.1] - 2026-12-20
 ### বাংলা
 - GitHub Actions বিল্ডে "Failed to find package 'tools'" ত্রুটি ঠিক করা হয়েছে।

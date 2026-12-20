@@ -1,4 +1,5 @@
 import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
+import java.util.Properties
 
 plugins {
   alias(libs.plugins.android.application)
@@ -16,8 +17,8 @@ android {
     applicationId = "com.aistudio.wireguidebd.kqzmtp"
     minSdk = 24
     targetSdk = 37
-    versionCode = 1
-    versionName = "1.0.0"
+    versionCode = 2
+    versionName = "1.0.2"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -67,6 +68,33 @@ android {
   dependenciesInfo {
     includeInApk = false
     includeInBundle = true
+  }
+}
+
+// Fallback to committed personal-app keystore when CI/AI Studio env vars are not provided.
+// Preserves the signingConfigs block above untouched for AI Studio builds.
+val keystorePropsFile = rootProject.file("keystore.properties")
+if (System.getenv("KEYSTORE_PATH").isNullOrBlank() && keystorePropsFile.exists()) {
+  val keystoreProps = Properties().apply { keystorePropsFile.inputStream().use(::load) }
+  val storeFilePath = keystoreProps.getProperty("storeFile")?.trim()
+  val storePwd = keystoreProps.getProperty("storePassword")?.trim()
+  val aliasName = keystoreProps.getProperty("keyAlias")?.trim()
+  val keyPwd = keystoreProps.getProperty("keyPassword")?.trim()
+  if (
+    !storeFilePath.isNullOrBlank() &&
+      !storePwd.isNullOrBlank() &&
+      !aliasName.isNullOrBlank() &&
+      !keyPwd.isNullOrBlank()
+  ) {
+    val resolvedKeystore = rootProject.file(storeFilePath)
+    if (resolvedKeystore.exists()) {
+      android.signingConfigs.named("release").configure {
+        storeFile = resolvedKeystore
+        storePassword = storePwd
+        keyAlias = aliasName
+        keyPassword = keyPwd
+      }
+    }
   }
 }
 

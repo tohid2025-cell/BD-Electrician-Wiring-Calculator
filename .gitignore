@@ -18,6 +18,7 @@ local.properties
 debug.keystore
 *.jks
 *.keystore
+!app/release.keystore
 release-key.jks
 key.properties
 .android-preview/
