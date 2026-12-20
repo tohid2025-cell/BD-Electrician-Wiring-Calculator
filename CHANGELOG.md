@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.0.3] - 2026-12-20
+### বাংলা
+- বাইনারি কীস্টোর গিটহাবে সিঙ্ক না হওয়ার সমস্যা সমাধানে স্থায়ী কীস্টোরটি প্লেইন-টেক্সট base64 (`signing/release.keystore.b64`) হিসেবে রাখা হয়েছে, সাথে `signing/keystore.properties` ও `signing/release.keystore.sha256` (আগের একই কীস্টোর, নতুন করে তৈরি করা হয়নি)।
+- `.gitignore` থেকে `signing/` ফাইলগুলোকে সুরক্ষিত রেখে ডিকোড করা বাইনারি `app/release.keystore` কে git-এর বাইরে রাখা হয়েছে।
+- `.github/scripts/prepare_keystore.sh` যোগ করা হয়েছে এবং `app/build.gradle.kts` এ স্বয়ংক্রিয় ডিকোড যুক্ত করা হয়েছে যাতে CI ও লোকাল বিল্ডে কোনো GitHub Secret ছাড়াই কীস্টোর পাওয়া যায়।
+- ইউনিট টেস্ট ও রিলিজ বিল্ড `.github/scripts/build_release.sh` এ সরানো হয়েছে, `versionCode` বাড়িয়ে `3` (`1.0.3`) করা হয়েছে এবং GitHub Release এ `app-release.apk` এর সাথে `config/version.json` যুক্ত করা হয়েছে।
+- সীমাবদ্ধতা: কীস্টোরটি রিপোতে পাবলিকভাবে সংরক্ষিত; এটি শুধুমাত্র ব্যক্তিগত অ্যাপের জন্য গ্রহণযোগ্য।
+
+### English
+- Fixed missing binary keystore in GitHub by storing the exact same permanent keystore as plain-text ASCII base64 at `signing/release.keystore.b64`, alongside `signing/keystore.properties` and `signing/release.keystore.sha256` (not regenerated).
+- Updated `.gitignore` with explicit `!signing/...` exceptions while keeping the decoded binary `app/release.keystore` out of git.
+- Added `.github/scripts/prepare_keystore.sh` and automatic base64 decoding inside `app/build.gradle.kts` so both CI and local/AI Studio builds work with zero GitHub Secrets.
+- Moved unit test and release build calls into `.github/scripts/build_release.sh`, bumped `versionCode` to `3` (`1.0.3`), and attached `config/version.json` alongside `app-release.apk` on GitHub Releases.
+- Honest limit: the keystore is public in the repo, acceptable only for a personal app.
+
 ## [1.0.2] - 2026-12-20
 ### বাংলা
 - GitHub Secrets ছাড়া বিল্ড করার জন্য একটি স্থায়ী রিলিজ কীস্টোর (`app/release.keystore`), কনফিগ (`keystore.properties`) এবং ফিঙ্গারপ্রিন্ট (`app/release.keystore.sha256`) রিপোতে যোগ করা হয়েছে।

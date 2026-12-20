@@ -42,6 +42,10 @@ jobs:
         shell: bash
         run: bash .github/scripts/setup_android_sdk.sh
 
+      - name: Decode plain-text release keystore
+        shell: bash
+        run: bash .github/scripts/prepare_keystore.sh
+
       - name: Verify committed release keystore
         shell: bash
         run: bash .github/scripts/verify_keystore.sh
@@ -52,15 +56,11 @@ jobs:
 
       - name: Run unit tests
         shell: bash
-        run: |
-          chmod +x gradlew
-          ./gradlew :app:testDebugUnitTest
+        run: bash .github/scripts/build_release.sh test
 
       - name: Build signed release APK
         shell: bash
-        run: |
-          ./gradlew :app:assembleRelease
-          cp app/build/outputs/apk/release/app-release.apk app-release.apk
+        run: bash .github/scripts/build_release.sh release
 
       - name: Verify APK signer SHA-256
         shell: bash
@@ -69,11 +69,13 @@ jobs:
       - name: Update config/version.json apkUrl
         run: node .github/scripts/update_version_url.js
 
-      - name: Upload APK artifact
+      - name: Upload APK and version.json artifact
         uses: actions/upload-artifact@v4
         with:
           name: app-release
-          path: app-release.apk
+          path: |
+            app-release.apk
+            config/version.json
           if-no-files-found: error
 
       - name: Create or update GitHub Release
@@ -82,7 +84,9 @@ jobs:
           tag_name: v${{ steps.version.outputs.name }}
           name: WireGuide BD v${{ steps.version.outputs.name }}
           body_path: CHANGELOG.md
-          files: app-release.apk
+          files: |
+            app-release.apk
+            config/version.json
           draft: false
           prerelease: false
           token: ${{ github.token }}

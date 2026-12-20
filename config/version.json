@@ -1,7 +1,7 @@
 {
-  "versionCode": 2,
-  "versionName": "1.0.2",
+  "versionCode": 3,
+  "versionName": "1.0.3",
   "apkUrl": "https://github.com/<user>/<repo>/releases/latest/download/app-release.apk",
-  "changelog_bn": "স্থায়ী কমিটকৃত রিলিজ কীস্টোর দিয়ে সাইন করা APK বিল্ড (কোনো GitHub Secret লাগবে না), SHA-256 ফিঙ্গারপ্রিন্ট যাচাই, ইউনিট টেস্ট এবং GitHub Actions ওয়ার্কফ্লো মেরামত।",
-  "changelog_en": "Fixed GitHub Actions release build to sign APKs using the committed permanent release keystore (no GitHub Secrets required), added SHA-256 fingerprint checks, unit tests, and repaired SDK setup."
+  "changelog_bn": "বাইনারি ফাইলের পরিবর্তে প্লেইন-টেক্সট base64 (signing/release.keystore.b64) হিসেবে স্থায়ী কীস্টোর সংরক্ষণ, CI ও Gradle এ স্বয়ংক্রিয় ডিকোড, SHA-256 যাচাই এবং সম্পূর্ণ পাইপলাইন মেরামত।",
+  "changelog_en": "Stored the permanent release keystore as plain-text base64 under signing/ (with auto-decode in CI and Gradle), removed binary sync issues, updated pipeline verification, and attached version.json to GitHub Releases."
 }

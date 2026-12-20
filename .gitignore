@@ -16,10 +16,14 @@
 local.properties
 .env
 debug.keystore
-*.jks
-*.keystore
-!app/release.keystore
+app/release.keystore
 release-key.jks
 key.properties
 .android-preview/
 node_modules/
+
+# Keep plain-text signing files tracked (never ignored)
+!signing/
+!signing/release.keystore.b64
+!signing/keystore.properties
+!signing/release.keystore.sha256

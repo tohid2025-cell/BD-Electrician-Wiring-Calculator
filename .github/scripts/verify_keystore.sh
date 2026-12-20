@@ -1,22 +1,28 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-KEYSTORE_FILE="app/release.keystore"
-PROPS_FILE="keystore.properties"
-SHA_FILE="app/release.keystore.sha256"
+PROPS_FILE="signing/keystore.properties"
+SHA_FILE="signing/release.keystore.sha256"
 
-for f in "$KEYSTORE_FILE" "$PROPS_FILE" "$SHA_FILE"; do
+for f in "$PROPS_FILE" "$SHA_FILE"; do
   if [ ! -f "$f" ]; then
     echo "ত্রুটি: প্রয়োজনীয় ফাইল অনুপস্থিত ($f) / ERROR: Missing required signing file: $f" >&2
     exit 1
   fi
 done
 
+KEYSTORE_FILE=$(grep -E '^storeFile=' "$PROPS_FILE" | head -n 1 | cut -d= -f2- | tr -d '\r' | xargs || true)
 STORE_PASS=$(grep -E '^storePassword=' "$PROPS_FILE" | head -n 1 | cut -d= -f2- | tr -d '\r')
 KEY_ALIAS=$(grep -E '^keyAlias=' "$PROPS_FILE" | head -n 1 | cut -d= -f2- | tr -d '\r')
 
-if [ -z "$STORE_PASS" ] || [ -z "$KEY_ALIAS" ]; then
-  echo "ত্রুটি: keystore.properties এ storePassword বা keyAlias নেই / ERROR: Missing storePassword or keyAlias in $PROPS_FILE" >&2
+if [ -z "$KEYSTORE_FILE" ] || [ -z "$STORE_PASS" ] || [ -z "$KEY_ALIAS" ]; then
+  echo "ত্রুটি: $PROPS_FILE এ storeFile/storePassword/keyAlias নেই / ERROR: Missing storeFile, storePassword, or keyAlias in $PROPS_FILE" >&2
+  exit 1
+fi
+
+if [ ! -f "$KEYSTORE_FILE" ]; then
+  echo "ত্রুটি: ডিকোডকৃত কীস্টোর পাওয়া যায়নি ($KEYSTORE_FILE) / ERROR: Decoded keystore not found: $KEYSTORE_FILE" >&2
+  echo "প্রথমে prepare_keystore.sh চালান / Run .github/scripts/prepare_keystore.sh first." >&2
   exit 1
 fi
 

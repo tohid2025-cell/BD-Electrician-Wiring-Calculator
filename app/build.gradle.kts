@@ -1,4 +1,5 @@
 import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
+import java.util.Base64
 import java.util.Properties
 
 plugins {
@@ -17,8 +18,8 @@ android {
     applicationId = "com.aistudio.wireguidebd.kqzmtp"
     minSdk = 24
     targetSdk = 37
-    versionCode = 2
-    versionName = "1.0.2"
+    versionCode = 3
+    versionName = "1.0.3"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -71,9 +72,10 @@ android {
   }
 }
 
-// Fallback to committed personal-app keystore when CI/AI Studio env vars are not provided.
+// Fallback to committed plain-text personal-app keystore under signing/ when env vars are unset.
 // Preserves the signingConfigs block above untouched for AI Studio builds.
-val keystorePropsFile = rootProject.file("keystore.properties")
+val keystorePropsFile = rootProject.file("signing/keystore.properties")
+val keystoreB64File = rootProject.file("signing/release.keystore.b64")
 if (System.getenv("KEYSTORE_PATH").isNullOrBlank() && keystorePropsFile.exists()) {
   val keystoreProps = Properties().apply { keystorePropsFile.inputStream().use(::load) }
   val storeFilePath = keystoreProps.getProperty("storeFile")?.trim()
@@ -87,6 +89,11 @@ if (System.getenv("KEYSTORE_PATH").isNullOrBlank() && keystorePropsFile.exists()
       !keyPwd.isNullOrBlank()
   ) {
     val resolvedKeystore = rootProject.file(storeFilePath)
+    if (!resolvedKeystore.exists() && keystoreB64File.exists()) {
+      resolvedKeystore.parentFile?.mkdirs()
+      val cleanB64 = keystoreB64File.readText().replace(Regex("\\s+"), "")
+      resolvedKeystore.writeBytes(Base64.getDecoder().decode(cleanB64))
+    }
     if (resolvedKeystore.exists()) {
       android.signingConfigs.named("release").configure {
         storeFile = resolvedKeystore

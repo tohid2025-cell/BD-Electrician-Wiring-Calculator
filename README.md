@@ -1,6 +1,6 @@
 # WireGuide BD (ওয়্যারগাইড বিডি)
 
-> সর্বশেষ সংস্করণ / Latest Version: **v1.0.2** (code `2`)
+> সর্বশেষ সংস্করণ / Latest Version: **v1.0.3** (code `3`)
 
 ---
 
@@ -38,6 +38,13 @@
 4. **গুরুত্বপূর্ণ:** অ্যান্ড্রয়েড নিরাপত্তার কারণে ব্যবহারকারীকে অবশ্যই **"Install"** বাটনে একবার ট্যাপ করতে হবে। Play Store বা Device Owner অধিকার ছাড়া এটি স্বয়ংক্রিয়ভাবে এড়ানো সম্ভব নয়।
 
 ### সর্বশেষ পরিবর্তনসমূহ
+#### v1.0.3 (2026-12-20)
+- বাইনারি কীস্টোর গিটহাবে সিঙ্ক না হওয়ার সমস্যা সমাধানে স্থায়ী কীস্টোরটি প্লেইন-টেক্সট base64 (`signing/release.keystore.b64`) হিসেবে রাখা হয়েছে, সাথে `signing/keystore.properties` ও `signing/release.keystore.sha256` (আগের একই কীস্টোর, নতুন করে তৈরি করা হয়নি)।
+- `.gitignore` থেকে `signing/` ফাইলগুলোকে সুরক্ষিত রেখে ডিকোড করা বাইনারি `app/release.keystore` কে git-এর বাইরে রাখা হয়েছে।
+- `.github/scripts/prepare_keystore.sh` যোগ করা হয়েছে এবং `app/build.gradle.kts` এ স্বয়ংক্রিয় ডিকোড যুক্ত করা হয়েছে যাতে CI ও লোকাল বিল্ডে কোনো GitHub Secret ছাড়াই কীস্টোর পাওয়া যায়।
+- ইউনিট টেস্ট ও রিলিজ বিল্ড `.github/scripts/build_release.sh` এ সরানো হয়েছে, `versionCode` বাড়িয়ে `3` (`1.0.3`) করা হয়েছে এবং GitHub Release এ `app-release.apk` এর সাথে `config/version.json` যুক্ত করা হয়েছে।
+- সীমাবদ্ধতা: কীস্টোরটি রিপোতে পাবলিকভাবে সংরক্ষিত; এটি শুধুমাত্র ব্যক্তিগত অ্যাপের জন্য গ্রহণযোগ্য।
+
 #### v1.0.2 (2026-12-20)
 - GitHub Secrets ছাড়া বিল্ড করার জন্য একটি স্থায়ী রিলিজ কীস্টোর (`app/release.keystore`), কনফিগ (`keystore.properties`) এবং ফিঙ্গারপ্রিন্ট (`app/release.keystore.sha256`) রিপোতে যোগ করা হয়েছে।
 - `ANDROID_KEYSTORE_BASE64` ডিকোড ও অস্থায়ী কীস্টোর ডিলিট ধাপ বাদ দিয়ে `app/build.gradle.kts` থেকে সরাসরি কমিটকৃত কীস্টোর পড়ার ব্যবস্থা করা হয়েছে (AI Studio বিল্ডের `signingConfigs` অক্ষত রেখে)।
@@ -96,6 +103,13 @@
 5. **Note:** Android requires one tap on **"Install"** by the user. This cannot be skipped without Play Store or device-owner rights.
 
 ### Latest Changes
+#### v1.0.3 (2026-12-20)
+- Fixed missing binary keystore in GitHub by storing the exact same permanent keystore as plain-text ASCII base64 at `signing/release.keystore.b64`, alongside `signing/keystore.properties` and `signing/release.keystore.sha256` (not regenerated).
+- Updated `.gitignore` with explicit `!signing/...` exceptions while keeping the decoded binary `app/release.keystore` out of git.
+- Added `.github/scripts/prepare_keystore.sh` and automatic base64 decoding inside `app/build.gradle.kts` so both CI and local/AI Studio builds work with zero GitHub Secrets.
+- Moved unit test and release build calls into `.github/scripts/build_release.sh`, bumped `versionCode` to `3` (`1.0.3`), and attached `config/version.json` alongside `app-release.apk` on GitHub Releases.
+- Honest limit: the keystore is public in the repo, acceptable only for a personal app.
+
 #### v1.0.2 (2026-12-20)
 - Added a permanent release keystore (`app/release.keystore`), `keystore.properties`, and expected SHA-256 fingerprint (`app/release.keystore.sha256`) so builds require zero GitHub Secrets.
 - Removed the `ANDROID_KEYSTORE_BASE64` decode and temp keystore delete steps; configured `app/build.gradle.kts` to fall back to `keystore.properties` while keeping AI Studio's original `signingConfigs` untouched.
@@ -123,11 +137,11 @@
 
 | English | বাংলা |
 | :--- | :--- |
-| **No GitHub Secrets required:** A single permanent release keystore (`app/release.keystore`, RSA 2048, validity 10,000 days, alias `release`) and `keystore.properties` are committed in this repo. Do **not** regenerate or overwrite them, otherwise existing installs cannot update. | **কোনো GitHub Secret প্রয়োজন নেই:** একটি স্থায়ী রিলিজ কীস্টোর (`app/release.keystore`, RSA 2048, মেয়াদ ১০,০০০ দিন, alias `release`) ও `keystore.properties` সরাসরি রিপোতে রাখা হয়েছে। এগুলো কখনো পুনরায় তৈরি বা পরিবর্তন করবেন না, নইলে পুরোনো অ্যাপ আপডেট হবে না। |
-| **Fingerprint guard:** `app/release.keystore.sha256` stores the expected certificate SHA-256. GitHub Actions checks both the keystore and the final `app-release.apk` signer via `apksigner` before uploading. | **ফিঙ্গারপ্রিন্ট যাচাই:** `app/release.keystore.sha256` ফাইলে সঠিক SHA-256 সংরক্ষিত আছে। GitHub Actions আপলোডের আগে কীস্টোর ও তৈরি হওয়া `app-release.apk` উভয়ই যাচাই করে। |
-| **Workflow & scripts:** `.github/workflows/build.yml` (`build-and-release`) runs on push to `main` and manual **Run workflow** (`workflow_dispatch`). Helper scripts live in `.github/scripts/`: SDK setup (`platform-tools`, `platforms;android-37.0`, `build-tools;37.0.0`), keystore check, config sync, unit tests, release APK build, APK signature check, and GitHub Release upload (`permissions: contents: write`). | **ওয়ার্কফ্লো ও স্ক্রিপ্ট:** `.github/workflows/build.yml` (`build-and-release`) `main` ব্রাঞ্চে পুশ করলে বা ম্যানুয়াল **Run workflow** বাটনে চলে। সব স্ক্রিপ্ট `.github/scripts/` ফোল্ডারে আছে: SDK সেটআপ, কীস্টোর যাচাই, কনফিগ সিঙ্ক, ইউনিট টেস্ট, রিলিজ APK বিল্ড, সিগনেচার যাচাই এবং GitHub Release আপলোড। |
+| **Plain-text keystore (no Secrets):** The permanent release keystore (RSA 2048, 10,000 days, alias `release`) is stored as plain ASCII base64 at `signing/release.keystore.b64`, with `signing/keystore.properties` and `signing/release.keystore.sha256`. The decoded binary `app/release.keystore` stays gitignored and is recreated automatically before every build. Do **not** regenerate or overwrite these files. | **প্লেইন-টেক্সট কীস্টোর (কোনো Secret নেই):** স্থায়ী রিলিজ কীস্টোর (RSA 2048, ১০,০০০ দিন, alias `release`) প্লেইন ASCII base64 আকারে `signing/release.keystore.b64` ফাইলে রাখা আছে, সাথে `signing/keystore.properties` ও `signing/release.keystore.sha256`। ডিকোড করা বাইনারি `app/release.keystore` গিট-ইগনোরড থাকে এবং প্রতিটি বিল্ডের আগে স্বয়ংক্রিয়ভাবে তৈরি হয়। এগুলো পুনরায় তৈরি বা পরিবর্তন করবেন না। |
+| **Auto-decode & fingerprint guard:** CI runs `.github/scripts/prepare_keystore.sh` then `verify_keystore.sh`, and `app/build.gradle.kts` also auto-decodes `signing/release.keystore.b64` for local/AI Studio builds. Final `app-release.apk` is verified with `apksigner` against `signing/release.keystore.sha256`. | **স্বয়ংক্রিয় ডিকোড ও ফিঙ্গারপ্রিন্ট যাচাই:** CI প্রথমে `.github/scripts/prepare_keystore.sh` ও পরে `verify_keystore.sh` চালায়, এবং লোকাল/AI Studio বিল্ডের জন্য `app/build.gradle.kts` নিজেই ডিকোড করে নেয়। তৈরি হওয়া `app-release.apk` `apksigner` দিয়ে `signing/release.keystore.sha256` এর সাথে মেলানো হয়। |
+| **Workflow & scripts:** `.github/workflows/build.yml` (`build-and-release`) runs on push to `main` and manual **Run workflow** (`workflow_dispatch`). All scripts live in `.github/scripts/` and are invoked with `bash`/`node`: SDK setup (`platform-tools`, `platforms;android-37.0`, `build-tools;37.0.0`), keystore decode/check, config sync, unit tests, release APK build (`build_release.sh`), APK signature check, and GitHub Release upload of `app-release.apk` + `config/version.json` (`permissions: contents: write`). | **ওয়ার্কফ্লো ও স্ক্রিপ্ট:** `.github/workflows/build.yml` (`build-and-release`) `main` ব্রাঞ্চে পুশ করলে বা ম্যানুয়াল **Run workflow** বাটনে চলে। সব স্ক্রিপ্ট `.github/scripts/` এ আছে এবং `bash`/`node` দিয়ে চালানো হয়: SDK সেটআপ, কীস্টোর ডিকোড/যাচাই, কনফিগ সিঙ্ক, ইউনিট টেস্ট, রিলিজ বিল্ড, সিগনেচার যাচাই এবং `app-release.apk` ও `config/version.json` সহ GitHub Release আপলোড। |
 | **Version & updates:** Keep `applicationId` fixed (`com.aistudio.wireguidebd.kqzmtp`) and strictly increase `versionCode` in both `app/build.gradle.kts` and `config/version.json` for every release. | **ভার্সন ও আপডেট:** `applicationId` সবসময় একই (`com.aistudio.wireguidebd.kqzmtp`) রাখুন এবং প্রতি রিলিজে `app/build.gradle.kts` ও `config/version.json` এ `versionCode` অবশ্যই বাড়িয়ে দিন। |
-| **Honest limit:** Because the keystore and `keystore.properties` are committed in the repository, anyone with access to the repo can read the signing key. This is acceptable **only for a personal app**, not for Google Play or sensitive multi-user distribution. | **সতর্ক সীমাবদ্ধতা:** কীস্টোর ও `keystore.properties` রিপোতে কমিট থাকায় রিপোর অ্যাক্সেস আছে এমন যে কেউ এটি দেখতে পারে। এটি শুধুমাত্র **ব্যক্তিগত অ্যাপের জন্য** গ্রহণযোগ্য, Play Store বা সংবেদনশীল পাবলিক অ্যাপের জন্য নয়। |
+| **Honest limit:** Because the base64 keystore and `signing/keystore.properties` are public in the repository, anyone with repo access can read and use the signing key. This is acceptable **only for a personal app**, not for Google Play or sensitive multi-user distribution. | **সতর্ক সীমাবদ্ধতা:** base64 কীস্টোর ও `signing/keystore.properties` রিপোতে পাবলিক থাকায় রিপোর অ্যাক্সেস আছে এমন যে কেউ এটি পড়তে ও ব্যবহার করতে পারে। এটি শুধুমাত্র **ব্যক্তিগত অ্যাপের জন্য** গ্রহণযোগ্য, Play Store বা সংবেদনশীল পাবলিক অ্যাপের জন্য নয়। |
 
 ---
 *This README is automatically regenerated from `CHANGELOG.md` by `scripts/update_readme.js`.*

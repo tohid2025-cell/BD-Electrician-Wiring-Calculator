@@ -2,7 +2,7 @@
 set -euo pipefail
 
 APK_PATH="${1:-app-release.apk}"
-SHA_FILE="app/release.keystore.sha256"
+SHA_FILE="signing/release.keystore.sha256"
 
 if [ ! -f "$APK_PATH" ]; then
   echo "ত্রুটি: APK পাওয়া যায়নি ($APK_PATH) / ERROR: APK not found at $APK_PATH" >&2
