@@ -1,7 +1,7 @@
 {
   "versionCode": 4,
   "versionName": "1.0.4",
-  "apkUrl": "https://github.com/<user>/<repo>/releases/latest/download/app-release.apk",
+  "apkUrl": "https://github.com/tohid2025-cell/BD-Electrician-Wiring-Calculator/releases/latest/download/app-release.apk",
   "changelog_bn": "Robolectric 4.16.1 এর SDK 36 (Android 16) টেস্টের জন্য GitHub Actions JDK 17 থেকে JDK 21 (Temurin) এ উন্নীত করা হয়েছে, ফলে DefaultSdkProvider.java:170 ত্রুটি সমাধান হয়েছে।",
   "changelog_en": "Upgraded GitHub Actions from JDK 17 to JDK 21 (Temurin) because Robolectric 4.16.1 requires Java 21 for Android SDK 36 (fixing DefaultSdkProvider.java:170 UnsupportedOperationException)."
 }
