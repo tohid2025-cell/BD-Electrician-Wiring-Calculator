@@ -38,6 +38,11 @@
 4. **গুরুত্বপূর্ণ:** অ্যান্ড্রয়েড নিরাপত্তার কারণে ব্যবহারকারীকে অবশ্যই **"Install"** বাটনে একবার ট্যাপ করতে হবে। Play Store বা Device Owner অধিকার ছাড়া এটি স্বয়ংক্রিয়ভাবে এড়ানো সম্ভব নয়।
 
 ### সর্বশেষ পরিবর্তনসমূহ
+#### v1.0.1 (2026-12-20)
+- GitHub Actions বিল্ডে "Failed to find package 'tools'" ত্রুটি ঠিক করা হয়েছে।
+- `android-actions/setup-android` অ্যাকশন বাদ দিয়ে রানারের পূর্ব-ইনস্টলকৃত `$ANDROID_HOME` এর `sdkmanager` ব্যবহার করে সরাসরি লাইসেন্স গ্রহণ এবং শুধু `platform-tools`, `platforms;android-34`, `build-tools;34.0.0` ইনস্টল করার ব্যবস্থা করা হয়েছে।
+- বাংলা ও ইংরেজি লগ বার্তা এবং ত্রুটির ক্ষেত্রে শেষ ৫০ লাইনের আউটপুট দেখানোর সুবিধা যোগ করা হয়েছে।
+
 #### v1.0.0 (2026-12-20)
 - প্রাথমিক সংস্করণ প্রকাশ (পর্ব ১: ওয়্যারিং মডিউল)।
 - প্রতিটি এসির জন্য আলাদা সার্কিট, লাইট ও ফ্যানের জন্য সর্বোচ্চ ১,০০০ ওয়াট বা ১০ পয়েন্ট গ্রুপিং, ফ্রিজ ও সকেটের আলাদা সার্কিট হিসাব।
@@ -83,6 +88,11 @@
 5. **Note:** Android requires one tap on **"Install"** by the user. This cannot be skipped without Play Store or device-owner rights.
 
 ### Latest Changes
+#### v1.0.1 (2026-12-20)
+- Fixed GitHub Actions Android SDK failure ("Failed to find package 'tools'").
+- Removed `android-actions/setup-android` and switched to the runner's preinstalled `$ANDROID_HOME` `sdkmanager` to accept licenses and install only `platform-tools`, `platforms;android-34`, and `build-tools;34.0.0`.
+- Added bilingual log messages, installed package listing, and last-50-lines error diagnostics before the keystore decode step.
+
 #### v1.0.0 (2026-12-20)
 - Initial release (Part 1: Wiring Module).
 - Dedicated circuit for each AC unit, Light & Fan grouping capped at 1,000 W or 10 points (whichever comes first), separate circuits for Fridge and Socket groups.
