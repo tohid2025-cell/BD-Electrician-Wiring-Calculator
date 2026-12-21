@@ -1,6 +1,8 @@
 package com.example.wiring.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -20,6 +22,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Info
@@ -36,6 +41,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -84,12 +90,16 @@ fun MoreScreen(
     onExportImage: () -> Unit,
     onExportPdf: () -> Unit,
     onCheckUpdates: () -> Unit,
+    onDownloadLatestApk: () -> Unit,
+    onOpenInstallPermission: () -> Unit,
+    onRetryPendingInstall: () -> Unit,
     onSyncConfig: () -> Unit,
     onOpenAbout: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val lang = state.language
     val dark = isSystemInDarkTheme()
+    var showUpdateLogs by remember { mutableStateOf(false) }
 
     var voltageText by remember(state.rules.supplyVoltageV) {
         mutableStateOf(state.rules.supplyVoltageV.toString())
@@ -738,13 +748,15 @@ fun MoreScreen(
             }
         }
 
-        // 7. Auto-Update & GitHub Config Sync Card
+        // 7. Auto-Update & Direct APK Download Card (Phase 4)
         item {
             Surface(
                 shape = MaterialTheme.shapes.medium,
                 color = MaterialTheme.colorScheme.surface,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("update_settings_card")
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
@@ -765,7 +777,7 @@ fun MoreScreen(
                                 tint = MaterialTheme.colorScheme.primary
                             )
                             Text(
-                                text = "আপডেট ও কনফিগ সিঙ্ক",
+                                text = "আপডেট ও APK ডাউনলোড",
                                 style = MaterialTheme.typography.titleMedium
                             )
                         }
@@ -776,13 +788,14 @@ fun MoreScreen(
                         )
                     }
 
+                    // Primary button: আপডেট চেক
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Button(
                             onClick = onCheckUpdates,
-                            enabled = !state.isCheckingUpdate,
+                            enabled = !state.isCheckingUpdate && !state.isDownloadingApk,
                             modifier = Modifier
                                 .weight(1f)
                                 .heightIn(min = 48.dp)
@@ -798,12 +811,12 @@ fun MoreScreen(
                                 Icon(Icons.Filled.SystemUpdate, contentDescription = null, modifier = Modifier.size(16.dp))
                             }
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("আপডেট দেখুন", maxLines = 1)
+                            Text("আপডেট চেক", maxLines = 1)
                         }
 
                         OutlinedButton(
                             onClick = onSyncConfig,
-                            enabled = !state.isSyncingConfig,
+                            enabled = !state.isSyncingConfig && !state.isDownloadingApk,
                             modifier = Modifier
                                 .weight(1f)
                                 .heightIn(min = 48.dp)
@@ -819,11 +832,163 @@ fun MoreScreen(
                         }
                     }
 
+                    // Direct in-app release APK download button (Phase 4 #16)
+                    Button(
+                        onClick = onDownloadLatestApk,
+                        enabled = !state.isDownloadingApk,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("download_latest_apk_button")
+                    ) {
+                        Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            if (state.isDownloadingApk) "APK ডাউনলোড হচ্ছে..."
+                            else "সর্বশেষ APK ডাউনলোড"
+                        )
+                    }
+
+                    // Visible progress bar while downloading
+                    if (state.isDownloadingApk) {
+                        val sizeText = when {
+                            state.totalDownloadBytes > 0L -> {
+                                val doneMb = state.downloadedBytes / (1024.0 * 1024.0)
+                                val totalMb = state.totalDownloadBytes / (1024.0 * 1024.0)
+                                String.format(java.util.Locale.US, "%d%% (%.1f / %.1f MB)", state.downloadProgress.coerceIn(0, 100), doneMb, totalMb)
+                            }
+                            state.downloadedBytes > 0L -> String.format(java.util.Locale.US, "%.1f MB ডাউনলোড হয়েছে...", state.downloadedBytes / (1024.0 * 1024.0))
+                            else -> "শুরু হচ্ছে..."
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            if (state.downloadProgress in 0..100 && state.totalDownloadBytes > 0L) {
+                                LinearProgressIndicator(
+                                    progress = { (state.downloadProgress / 100f).coerceIn(0f, 1f) },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("settings_update_progress")
+                                )
+                            } else {
+                                LinearProgressIndicator(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("settings_update_progress")
+                                )
+                            }
+                            Text(
+                                text = sizeText,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+
+                    // Status or clear Bangla error message
+                    val bannerText = state.updateErrorBn ?: state.lastUpdateStatusBn
+                    if (!bannerText.isNullOrBlank()) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (state.updateErrorBn != null) {
+                                MaterialTheme.colorScheme.errorContainer
+                            } else {
+                                MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = bannerText,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (state.updateErrorBn != null) {
+                                    MaterialTheme.colorScheme.onErrorContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSecondaryContainer
+                                },
+                                modifier = Modifier.padding(10.dp)
+                            )
+                        }
+                    }
+
+                    // If APK is downloaded and needs permission or retry
+                    if (state.pendingInstallApk != null && !state.isDownloadingApk) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = onOpenInstallPermission,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                            ) {
+                                Text("অনুমতি সেটিংস", maxLines = 1)
+                            }
+                            Button(
+                                onClick = onRetryPendingInstall,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                            ) {
+                                Text("এখনই ইনস্টল", maxLines = 1)
+                            }
+                        }
+                    }
+
+                    // Collapsible update step logs (Phase 4 #15)
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clickable { showUpdateLogs = !showUpdateLogs }
+                            .testTag("toggle_update_logs")
+                    ) {
+                        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "আপডেট লগ দেখুন (${state.updateLogs.size})",
+                                    style = MaterialTheme.typography.labelMedium
+                                )
+                                Icon(
+                                    imageVector = if (showUpdateLogs) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                                    contentDescription = if (showUpdateLogs) "বন্ধ করুন" else "দেখুন",
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            AnimatedVisibility(visible = showUpdateLogs) {
+                                Column(
+                                    modifier = Modifier.padding(top = 8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    if (state.updateLogs.isEmpty()) {
+                                        Text(
+                                            text = "এখনো কোনো আপডেট লগ নেই।",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    } else {
+                                        state.updateLogs.forEach { line ->
+                                            Text(
+                                                text = line,
+                                                style = MonoSpecStyle.copy(fontSize = 10.5.sp),
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     Text(
                         text = state.settings.versionUrl,
                         style = MonoSpecStyle.copy(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontSize = 11.sp
+                            fontSize = 10.5.sp
                         )
                     )
                 }

@@ -20,14 +20,14 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ElectricBolt
-import androidx.compose.material.icons.filled.FormatListBulleted
-import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.TableChart
-import androidx.compose.material.icons.outlined.FormatListBulleted
-import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.TableChart
 import androidx.compose.material3.CircularProgressIndicator
@@ -63,6 +63,7 @@ import com.example.wiring.model.LoadItem
 import com.example.wiring.ui.AppStrings
 import com.example.wiring.ui.AppTab
 import com.example.wiring.ui.WiringViewModel
+import com.example.wiring.ui.components.InstallPermissionDialog
 import com.example.wiring.ui.components.LanguageTogglePill
 import com.example.wiring.ui.components.LoadEditorBottomSheet
 import com.example.wiring.ui.components.UpdateAvailableDialog
@@ -96,7 +97,6 @@ fun WireGuideApp(viewModel: WiringViewModel) {
     var showLoadSheet by remember { mutableStateOf(false) }
     var editingLoad by remember { mutableStateOf<LoadItem?>(null) }
 
-    // Back press on secondary tabs returns to Loads tab first
     BackHandler(enabled = !state.showAboutScreen && state.selectedTab != AppTab.LOADS) {
         viewModel.selectTab(AppTab.LOADS)
     }
@@ -253,12 +253,15 @@ fun WireGuideApp(viewModel: WiringViewModel) {
                                     onSelectRoom = viewModel::selectRoom,
                                     onAddRoom = viewModel::addRoom,
                                     onDeleteCustomRoom = viewModel::deleteCustomRoom,
+                                    onAddSingleItem = { nameEn, nameBn, cat, watts, qty, roomId, hours ->
+                                        viewModel.upsertLoad(null, nameEn, nameBn, cat, watts, qty, roomId, hours)
+                                    },
                                     onAdjustQty = viewModel::adjustQuantity,
                                     onEditLoad = { item ->
                                         editingLoad = item
                                         showLoadSheet = true
                                     },
-                                    onResetDefaults = viewModel::resetToDefaultLoads,
+                                    onClearAllLoads = viewModel::clearAllLoads,
                                     onViewPlan = { viewModel.selectTab(AppTab.PLAN) },
                                     onOpenProjects = { viewModel.selectTab(AppTab.MORE) },
                                     modifier = contentModifier
@@ -287,6 +290,9 @@ fun WireGuideApp(viewModel: WiringViewModel) {
                                     onExportImage = { viewModel.exportProject(ExportFormat.IMAGE_PNG) },
                                     onExportPdf = { viewModel.exportProject(ExportFormat.PDF) },
                                     onCheckUpdates = { viewModel.checkForUpdates(silent = false) },
+                                    onDownloadLatestApk = viewModel::downloadLatestApk,
+                                    onOpenInstallPermission = viewModel::openInstallPermissionSettings,
+                                    onRetryPendingInstall = viewModel::retryPendingInstall,
                                     onSyncConfig = viewModel::syncRemoteConfig,
                                     onOpenAbout = { viewModel.setAboutScreenVisible(true) },
                                     modifier = contentModifier
@@ -327,10 +333,22 @@ fun WireGuideApp(viewModel: WiringViewModel) {
             language = lang,
             versionInfo = versionInfo,
             installedVersionName = state.installedVersionName,
+            installedVersionCode = state.installedVersionCode,
             isDownloading = state.isDownloadingApk,
             downloadProgress = state.downloadProgress,
+            downloadedBytes = state.downloadedBytes,
+            totalBytes = state.totalDownloadBytes,
+            errorMessageBn = state.updateErrorBn,
             onUpdate = { viewModel.startApkUpdate(versionInfo) },
             onDismiss = { viewModel.dismissUpdateDialog() }
+        )
+    }
+
+    if (state.showInstallPermissionDialog) {
+        InstallPermissionDialog(
+            onOpenSettings = { viewModel.openInstallPermissionSettings() },
+            onRetryInstall = { viewModel.retryPendingInstall() },
+            onDismiss = { viewModel.dismissInstallPermissionDialog() }
         )
     }
 }
@@ -343,8 +361,8 @@ private fun tabLabel(tab: AppTab, lang: com.example.wiring.model.AppLanguage): S
 }
 
 private fun tabIcon(tab: AppTab, selected: Boolean) = when (tab) {
-    AppTab.LOADS -> if (selected) Icons.Filled.FormatListBulleted else Icons.Outlined.FormatListBulleted
+    AppTab.LOADS -> if (selected) Icons.AutoMirrored.Filled.FormatListBulleted else Icons.AutoMirrored.Outlined.FormatListBulleted
     AppTab.PLAN -> if (selected) Icons.Filled.TableChart else Icons.Outlined.TableChart
-    AppTab.GUIDE -> if (selected) Icons.Filled.MenuBook else Icons.Outlined.MenuBook
+    AppTab.GUIDE -> if (selected) Icons.AutoMirrored.Filled.MenuBook else Icons.AutoMirrored.Outlined.MenuBook
     AppTab.MORE -> if (selected) Icons.Filled.Settings else Icons.Outlined.Settings
 }

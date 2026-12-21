@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.wiring.data.ApkDownloadInstallResult
 import com.example.wiring.data.ConfigParser
 import com.example.wiring.data.ConfigSyncResult
 import com.example.wiring.data.ExportFormat
@@ -29,7 +30,6 @@ import com.example.wiring.model.VersionInfo
 import com.example.wiring.model.WiringPlan
 import com.example.wiring.model.WiringRules
 import com.example.wiring.model.defaultRooms
-import com.example.wiring.model.defaultSampleLoads
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -37,6 +37,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.util.UUID
 
 enum class AppTab {
@@ -54,15 +55,13 @@ data class WireGuideUiState(
     val tariff: TariffConfig = TariffConfig(),
     val rooms: List<Room> = defaultRooms(),
     val selectedRoomId: String = "all",
-    val loads: List<LoadItem> = defaultSampleLoads(),
-    val roomSummaries: List<RoomSummary> = BillCalculator.calculateRoomSummaries(defaultRooms(), defaultSampleLoads()),
-    val plan: WiringPlan = WiringCalculator.calculate(defaultSampleLoads(), WiringRules()),
-    val bill: BillEstimate = BillCalculator.calculateBill(defaultSampleLoads(), TariffConfig()),
+    // Start EMPTY — ask user one item at a time ("আপনার বাসায় কি কি চলে?")
+    val loads: List<LoadItem> = emptyList(),
+    val roomSummaries: List<RoomSummary> = BillCalculator.calculateRoomSummaries(defaultRooms(), emptyList()),
+    val plan: WiringPlan = WiringCalculator.calculate(emptyList(), WiringRules()),
+    val bill: BillEstimate = BillCalculator.calculateBill(emptyList(), TariffConfig()),
     val allowedLoadKw: Double? = null,
-    val totalCurrentA: Double = BillCalculator.calculateTotalCurrentA(
-        defaultSampleLoads().sumOf { it.totalWatts },
-        230
-    ),
+    val totalCurrentA: Double = 0.0,
     val loadBadgeStatus: LoadBadgeStatus? = null,
     val optionalVatPercent: Double? = null,
     val optionalDemandChargeTk: Double? = null,
@@ -74,10 +73,17 @@ data class WireGuideUiState(
     val installedVersionCode: Int = 1,
     val installedVersionName: String = "1.0.0",
     val isCheckingUpdate: Boolean = false,
-    val isSyncingConfig: Boolean = false,
     val isDownloadingApk: Boolean = false,
     val downloadProgress: Int = 0,
+    val downloadedBytes: Long = 0L,
+    val totalDownloadBytes: Long = 0L,
     val availableUpdate: VersionInfo? = null,
+    val updateErrorBn: String? = null,
+    val lastUpdateStatusBn: String? = null,
+    val pendingInstallApk: File? = null,
+    val showInstallPermissionDialog: Boolean = false,
+    val updateLogs: List<String> = emptyList(),
+    val isSyncingConfig: Boolean = false,
     val statusBanner: String? = null,
     val isLoading: Boolean = true
 )
@@ -98,7 +104,8 @@ class WiringViewModel(application: Application) : AndroidViewModel(application) 
             val tariff = repository.loadTariff()
             val lang = repository.loadLanguage(settings.defaultLanguage)
             val rooms = repository.loadRooms()
-            val savedLoads = repository.loadSavedLoads(rules.defaultLoads)
+            // Never assume bulk loads like "4 AC, 5 LED" — start empty until user enters items
+            val savedLoads = repository.loadSavedLoads(emptyList())
             val allowedLoadKw = repository.loadAllowedLoadKw()
             val (vatPct, demandTk) = repository.loadOptionalBillExtras()
             val projects = repository.loadProjects()
@@ -137,13 +144,8 @@ class WiringViewModel(application: Application) : AndroidViewModel(application) 
                 )
             }
 
-            // Daily background update check on app start
-            val now = System.currentTimeMillis()
-            val lastCheck = repository.getLastUpdateCheckMs()
-            val oneDayMs = 24L * 60L * 60L * 1000L
-            if (now - lastCheck >= oneDayMs && updateManager.isUrlConfigured(settings.versionUrl)) {
-                checkForUpdates(silent = true)
-            }
+            // Always check config/version.json on app start (Phase 4 #12)
+            checkForUpdates(silent = true)
         }
     }
 
@@ -168,6 +170,13 @@ class WiringViewModel(application: Application) : AndroidViewModel(application) 
             code to (info.versionName ?: "1.0.0")
         } catch (_: Exception) {
             1 to "1.0.0"
+        }
+    }
+
+    private fun appendUpdateLog(line: String) {
+        _uiState.update { state ->
+            val updated = (listOf(line) + state.updateLogs).take(30)
+            state.copy(updateLogs = updated)
         }
     }
 
@@ -266,7 +275,7 @@ class WiringViewModel(application: Application) : AndroidViewModel(application) 
 
         val updated = if (existingId == null) {
             _uiState.value.loads + LoadItem(
-                id = "custom_${UUID.randomUUID().toString().take(8)}",
+                id = "item_${UUID.randomUUID().toString().take(8)}",
                 nameEn = finalEn,
                 nameBn = finalBn,
                 category = category,
@@ -291,29 +300,19 @@ class WiringViewModel(application: Application) : AndroidViewModel(application) 
             }
         }
         applyLoads(updated)
+        if (existingId == null) {
+            showStatus("$finalBn যোগ হয়েছে! আপনার বাসায় আর কি কি চলে?")
+        }
     }
 
     fun deleteLoad(itemId: String) {
         applyLoads(_uiState.value.loads.filterNot { it.id == itemId })
     }
 
-    fun resetToDefaultLoads() {
-        val rooms = defaultRooms()
-        val loads = ensureLoadsHaveValidRoom(_uiState.value.rules.defaultLoads, rooms)
-        _uiState.update { state ->
-            recomputeState(state.copy(rooms = rooms, loads = loads, selectedRoomId = "all"))
-        }
-        viewModelScope.launch {
-            repository.saveRooms(rooms)
-            repository.saveLoads(loads)
-        }
-        showStatus(
-            AppStrings.t(
-                _uiState.value.language,
-                "উদাহরণের লোড তালিকা পুনরুদ্ধার করা হয়েছে।",
-                "Default example loads restored."
-            )
-        )
+    fun clearAllLoads() {
+        applyLoads(emptyList())
+        _uiState.update { it.copy(selectedRoomId = "all") }
+        showStatus("সব আইটেম মুছে ফেলা হয়েছে।")
     }
 
     // --- Allowed load (empty by default, controls badge visibility) & optional bill extras ---
@@ -346,24 +345,6 @@ class WiringViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     // --- Tariff Slabs ---
-    fun updateTariffSlabRate(slabId: String, newMinRate: Double, newMaxRate: Double, uncertain: Boolean) {
-        val minClean = newMinRate.coerceAtLeast(0.0)
-        val maxClean = maxOf(minClean, newMaxRate.coerceAtLeast(0.0))
-        val updatedSlabs = _uiState.value.tariff.slabs.map { slab ->
-            if (slab.id == slabId) {
-                slab.copy(
-                    rate = minClean,
-                    minRate = minClean,
-                    maxRate = if (uncertain) maxClean else minClean,
-                    uncertain = uncertain && (maxClean - minClean) > 0.0001
-                )
-            } else slab
-        }
-        val updatedTariff = _uiState.value.tariff.copy(slabs = updatedSlabs)
-        _uiState.update { state -> recomputeState(state.copy(tariff = updatedTariff)) }
-        viewModelScope.launch { repository.saveTariff(updatedTariff) }
-    }
-
     fun saveTariffConfig(slabs: List<TariffSlab>) {
         val updatedTariff = _uiState.value.tariff.copy(slabs = slabs)
         _uiState.update { state -> recomputeState(state.copy(tariff = updatedTariff)) }
@@ -520,70 +501,203 @@ class WiringViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             repository.saveRuleOverrides(cleanV, cleanS, cleanD, cleanM)
         }
-        showStatus(
-            AppStrings.t(
-                _uiState.value.language,
-                "সাপ্লাই সেটিংস সংরক্ষিত হয়েছে।",
-                "Supply settings saved."
-            )
-        )
+        showStatus("সাপ্লাই সেটিংস সংরক্ষিত হয়েছে।")
     }
 
     fun resetRulesToConfigFile() {
         viewModelScope.launch {
             val rules = repository.resetRuleOverrides()
             _uiState.update { state -> recomputeState(state.copy(rules = rules)) }
-            showStatus(
-                AppStrings.t(
-                    _uiState.value.language,
-                    "config/wiring_rules.json এর মূল নিয়ম ফিরিয়ে আনা হয়েছে।",
-                    "Reset to bundled config/wiring_rules.json rules."
-                )
-            )
+            showStatus("config/wiring_rules.json এর মূল নিয়ম ফিরিয়ে আনা হয়েছে।")
         }
     }
 
+    // --- Phase 4: Auto-update & direct APK download ---
     fun checkForUpdates(silent: Boolean = false) {
         val current = _uiState.value
         if (current.isCheckingUpdate) return
-        _uiState.update { it.copy(isCheckingUpdate = true) }
+        _uiState.update {
+            it.copy(
+                isCheckingUpdate = true,
+                updateErrorBn = null,
+                lastUpdateStatusBn = "আপডেট যাচাই করা হচ্ছে..."
+            )
+        }
 
         viewModelScope.launch {
             val result = updateManager.checkForAppUpdate(
                 versionUrl = current.settings.versionUrl,
                 installedVersionCode = current.installedVersionCode,
-                installedVersionName = current.installedVersionName
+                installedVersionName = current.installedVersionName,
+                onLog = ::appendUpdateLog
             )
             repository.setLastUpdateCheckMs(System.currentTimeMillis())
 
             _uiState.update { state ->
-                val msg = when (result) {
-                    is UpdateCheckResult.UpdateAvailable -> null
-                    is UpdateCheckResult.UpToDate ->
-                        if (silent) null else AppStrings.t(
-                            state.language,
-                            "আপনি সর্বশেষ সংস্করণ (${result.currentVersionName}) ব্যবহার করছেন।",
-                            "You are on the latest version (${result.currentVersionName})."
+                when (result) {
+                    is UpdateCheckResult.UpdateAvailable -> state.copy(
+                        isCheckingUpdate = false,
+                        availableUpdate = result.versionInfo,
+                        updateErrorBn = null,
+                        lastUpdateStatusBn = "নতুন আপডেট পাওয়া গেছে: v${result.versionInfo.versionName} (${result.versionInfo.versionCode})"
+                    )
+                    is UpdateCheckResult.UpToDate -> {
+                        val msg = "আপনি সর্বশেষ সংস্করণ (v${result.currentVersionName}) ব্যবহার করছেন।"
+                        state.copy(
+                            isCheckingUpdate = false,
+                            updateErrorBn = null,
+                            lastUpdateStatusBn = msg,
+                            statusBanner = if (silent) state.statusBanner else msg
                         )
-                    UpdateCheckResult.NotConfigured ->
-                        if (silent) null else AppStrings.t(
-                            state.language,
-                            "আপডেট URL এখনো সেট করা হয়নি (config/settings.json এ <user>/<repo> পরিবর্তন করুন)।",
-                            "Update URL is still a placeholder. Set <user>/<repo> in config/settings.json."
+                    }
+                    UpdateCheckResult.NotConfigured -> {
+                        val msg = "আপডেট URL সেট করা হয়নি।"
+                        state.copy(
+                            isCheckingUpdate = false,
+                            updateErrorBn = msg,
+                            lastUpdateStatusBn = msg,
+                            statusBanner = if (silent) state.statusBanner else msg
                         )
-                    is UpdateCheckResult.Error ->
-                        if (silent) null else AppStrings.t(
-                            state.language,
-                            "আপডেট যাচাই ব্যর্থ: ${result.message}",
-                            "Update check failed: ${result.message}"
-                        )
+                    }
+                    is UpdateCheckResult.Error -> state.copy(
+                        isCheckingUpdate = false,
+                        updateErrorBn = result.messageBn,
+                        lastUpdateStatusBn = result.messageBn,
+                        statusBanner = if (silent) state.statusBanner else result.messageBn
+                    )
                 }
-                state.copy(
-                    isCheckingUpdate = false,
-                    availableUpdate = (result as? UpdateCheckResult.UpdateAvailable)?.versionInfo,
-                    statusBanner = msg ?: state.statusBanner
-                )
             }
+        }
+    }
+
+    fun startApkUpdate(versionInfo: VersionInfo) {
+        downloadAndInstallApk(versionInfo.apkUrl)
+    }
+
+    fun downloadLatestApk() {
+        val s = _uiState.value
+        val targetUrl = s.availableUpdate?.apkUrl?.takeIf { updateManager.isUrlConfigured(it) }
+            ?: s.settings.releaseApkUrl.takeIf { updateManager.isUrlConfigured(it) }
+            ?: UpdateManager.DEFAULT_RELEASE_APK_URL
+        downloadAndInstallApk(targetUrl)
+    }
+
+    private fun downloadAndInstallApk(apkUrl: String) {
+        if (_uiState.value.isDownloadingApk) return
+        _uiState.update {
+            it.copy(
+                isDownloadingApk = true,
+                downloadProgress = 0,
+                downloadedBytes = 0L,
+                totalDownloadBytes = 0L,
+                updateErrorBn = null,
+                lastUpdateStatusBn = "APK ডাউনলোড শুরু হয়েছে..."
+            )
+        }
+
+        viewModelScope.launch {
+            val result = updateManager.downloadApkAndPrepareInstall(
+                apkUrl = apkUrl,
+                assetName = _uiState.value.settings.releaseApkAssetName,
+                onProgress = { pct, done, total ->
+                    _uiState.update {
+                        it.copy(
+                            downloadProgress = pct,
+                            downloadedBytes = done,
+                            totalDownloadBytes = total
+                        )
+                    }
+                },
+                onLog = ::appendUpdateLog
+            )
+
+            _uiState.update { state ->
+                when (result) {
+                    is ApkDownloadInstallResult.InstallerLaunched -> state.copy(
+                        isDownloadingApk = false,
+                        downloadProgress = 100,
+                        availableUpdate = null,
+                        pendingInstallApk = result.apkFile,
+                        showInstallPermissionDialog = false,
+                        updateErrorBn = null,
+                        lastUpdateStatusBn = "ইনস্টলার খোলা হয়েছে। সম্পন্ন করতে 'Install' চাপুন।",
+                        statusBanner = "ইনস্টলার খোলা হয়েছে। সম্পন্ন করতে একবার 'Install' চাপুন।"
+                    )
+                    is ApkDownloadInstallResult.PermissionRequired -> state.copy(
+                        isDownloadingApk = false,
+                        pendingInstallApk = result.apkFile,
+                        showInstallPermissionDialog = true,
+                        updateErrorBn = "অ্যাপ ইনস্টল করার অনুমতি প্রয়োজন ('অজানা উৎস থেকে ইনস্টল' চালু করুন)।",
+                        lastUpdateStatusBn = "APK ডাউনলোড হয়েছে — ইনস্টলের অনুমতি দিন।",
+                        statusBanner = "ইনস্টল করতে 'অজানা উৎস থেকে ইনস্টল' অনুমতি চালু করুন।"
+                    )
+                    is ApkDownloadInstallResult.Failed -> state.copy(
+                        isDownloadingApk = false,
+                        updateErrorBn = result.messageBn,
+                        lastUpdateStatusBn = result.messageBn,
+                        statusBanner = result.messageBn
+                    )
+                }
+            }
+        }
+    }
+
+    fun openInstallPermissionSettings() {
+        val intent = updateManager.buildUnknownSourcesSettingsIntent()
+        try {
+            appendUpdateLog("PERMISSION → Opening unknown app sources settings")
+            getApplication<Application>().startActivity(intent)
+        } catch (e: Exception) {
+            appendUpdateLog("PERMISSION FAILED → ${e.message}")
+            showStatus("সেটিংস খোলা যায়নি। ফোনের Settings থেকে 'অজানা উৎস থেকে ইনস্টল' চালু করুন।")
+        }
+    }
+
+    fun retryPendingInstall() {
+        val file = _uiState.value.pendingInstallApk
+        if (file == null) {
+            _uiState.update { it.copy(showInstallPermissionDialog = false) }
+            showStatus("আগে 'সর্বশেষ APK ডাউনলোড' চাপুন।")
+            return
+        }
+        viewModelScope.launch {
+            val res = updateManager.launchInstaller(file, ::appendUpdateLog)
+            _uiState.update { state ->
+                when (res) {
+                    is ApkDownloadInstallResult.InstallerLaunched -> state.copy(
+                        showInstallPermissionDialog = false,
+                        availableUpdate = null,
+                        lastUpdateStatusBn = "ইনস্টলার খোলা হয়েছে।",
+                        statusBanner = "ইনস্টলার খোলা হয়েছে। সম্পন্ন করতে 'Install' চাপুন।"
+                    )
+                    is ApkDownloadInstallResult.PermissionRequired -> state.copy(
+                        showInstallPermissionDialog = true,
+                        lastUpdateStatusBn = "এখনো 'অজানা উৎস থেকে ইনস্টল' অনুমতি চালু হয়নি।",
+                        statusBanner = "অনুমতি এখনো চালু হয়নি। দয়া করে চালু করে আবার চেষ্টা করুন।"
+                    )
+                    is ApkDownloadInstallResult.Failed -> state.copy(
+                        showInstallPermissionDialog = false,
+                        updateErrorBn = res.messageBn,
+                        lastUpdateStatusBn = res.messageBn,
+                        statusBanner = res.messageBn
+                    )
+                }
+            }
+        }
+    }
+
+    fun dismissInstallPermissionDialog() {
+        _uiState.update { it.copy(showInstallPermissionDialog = false) }
+    }
+
+    fun dismissUpdateDialog() {
+        _uiState.update {
+            it.copy(
+                availableUpdate = null,
+                isDownloadingApk = false,
+                downloadProgress = 0,
+                updateErrorBn = null
+            )
         }
     }
 
@@ -615,11 +729,7 @@ class WiringViewModel(application: Application) : AndroidViewModel(application) 
                                 isSyncingConfig = false,
                                 settings = updatedSettings,
                                 rules = updatedRules,
-                                statusBanner = AppStrings.t(
-                                    state.language,
-                                    "GitHub থেকে নতুন কনফিগারেশন সিঙ্ক হয়েছে।",
-                                    "Synced latest config from GitHub main branch."
-                                )
+                                statusBanner = "GitHub থেকে নতুন কনফিগারেশন সিঙ্ক হয়েছে।"
                             )
                         )
                     }
@@ -628,11 +738,7 @@ class WiringViewModel(application: Application) : AndroidViewModel(application) 
                     _uiState.update {
                         it.copy(
                             isSyncingConfig = false,
-                            statusBanner = AppStrings.t(
-                                it.language,
-                                "রিমোট কনফিগ URL এখনো প্লেসহোল্ডার (<user>/<repo>) অবস্থায় আছে।",
-                                "Remote config URL is still a placeholder (<user>/<repo>)."
-                            )
+                            statusBanner = "রিমোট কনফিগ URL সেট করা হয়নি।"
                         )
                     }
                 }
@@ -640,52 +746,9 @@ class WiringViewModel(application: Application) : AndroidViewModel(application) 
                     _uiState.update {
                         it.copy(
                             isSyncingConfig = false,
-                            statusBanner = AppStrings.t(
-                                it.language,
-                                "সিঙ্ক ব্যর্থ: ${result.message}",
-                                "Sync failed: ${result.message}"
-                            )
+                            statusBanner = "সিঙ্ক ব্যর্থ: ${result.message}"
                         )
                     }
-                }
-            }
-        }
-    }
-
-    fun dismissUpdateDialog() {
-        _uiState.update { it.copy(availableUpdate = null, isDownloadingApk = false, downloadProgress = 0) }
-    }
-
-    fun startApkUpdate(versionInfo: VersionInfo) {
-        if (_uiState.value.isDownloadingApk) return
-        _uiState.update { it.copy(isDownloadingApk = true, downloadProgress = 0) }
-        viewModelScope.launch {
-            val res = updateManager.downloadAndLaunchInstaller(
-                apkUrl = versionInfo.apkUrl,
-                assetName = _uiState.value.settings.releaseApkAssetName
-            ) { pct ->
-                _uiState.update { it.copy(downloadProgress = pct) }
-            }
-            _uiState.update { state ->
-                if (res.isSuccess) {
-                    state.copy(
-                        isDownloadingApk = false,
-                        availableUpdate = null,
-                        statusBanner = AppStrings.t(
-                            state.language,
-                            "ইনস্টলার খোলা হয়েছে। সম্পন্ন করতে একবার 'Install' চাপুন।",
-                            "Installer opened. Tap 'Install' once to finish updating."
-                        )
-                    )
-                } else {
-                    state.copy(
-                        isDownloadingApk = false,
-                        statusBanner = AppStrings.t(
-                            state.language,
-                            "ডাউনলোড ব্যর্থ: ${res.exceptionOrNull()?.localizedMessage ?: "Error"}",
-                            "Download failed: ${res.exceptionOrNull()?.localizedMessage ?: "Error"}"
-                        )
-                    )
                 }
             }
         }

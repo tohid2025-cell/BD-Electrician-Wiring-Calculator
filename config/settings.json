@@ -3,8 +3,8 @@
   "appNameBn": "ওয়্যারগাইড বিডি",
   "applicationId": "com.aistudio.wireguidebd.kqzmtp",
   "defaultLanguage": "bn",
-  "repoOwner": "<user>",
-  "repoName": "<repo>",
+  "repoOwner": "tohid2025-cell",
+  "repoName": "BD-Electrician-Wiring-Calculator",
   "branch": "main",
   "supply": {
     "voltageV": 230,
@@ -15,10 +15,11 @@
   },
   "updateCheck": {
     "enabled": true,
-    "intervalHours": 24,
-    "versionUrl": "https://raw.githubusercontent.com/<user>/<repo>/main/config/version.json",
-    "settingsUrl": "https://raw.githubusercontent.com/<user>/<repo>/main/config/settings.json",
-    "wiringRulesUrl": "https://raw.githubusercontent.com/<user>/<repo>/main/config/wiring_rules.json",
+    "intervalHours": 0,
+    "versionUrl": "https://raw.githubusercontent.com/tohid2025-cell/BD-Electrician-Wiring-Calculator/main/config/version.json",
+    "settingsUrl": "https://raw.githubusercontent.com/tohid2025-cell/BD-Electrician-Wiring-Calculator/main/config/settings.json",
+    "wiringRulesUrl": "https://raw.githubusercontent.com/tohid2025-cell/BD-Electrician-Wiring-Calculator/main/config/wiring_rules.json",
+    "releaseApkUrl": "https://github.com/tohid2025-cell/BD-Electrician-Wiring-Calculator/releases/latest/download/app-release.apk",
     "releaseApkAssetName": "app-release.apk"
   },
   "modules": {

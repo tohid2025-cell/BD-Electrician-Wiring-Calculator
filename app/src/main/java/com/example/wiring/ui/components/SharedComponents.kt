@@ -408,15 +408,16 @@ fun LoadEditorBottomSheet(
                 ?: "living"
         )
     }
-    var wattsText by remember(existing) { mutableStateOf((existing?.wattageW ?: 1500).toString()) }
+    var wattsText by remember(existing) { mutableStateOf((existing?.wattageW ?: 75).toString()) }
     var qtyText by remember(existing) { mutableStateOf((existing?.quantity ?: 1).toString()) }
     var hoursText by remember(existing) {
         mutableStateOf(
-            if (existing != null) AppStrings.formatHours(existing.hoursPerDay) else "8"
+            if (existing != null) AppStrings.formatHours(existing.hoursPerDay) else ""
         )
     }
     var errorMsg by remember { mutableStateOf<String?>(null) }
 
+    val quickHourOptions = remember { listOf(1.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0) }
     val previewWatts = (wattsText.toIntOrNull() ?: 0) * (qtyText.toIntOrNull() ?: 0)
     val previewHours = hoursText.toDoubleOrNull()?.coerceIn(0.0, 24.0) ?: 0.0
     val previewDailyKwh = (previewWatts * previewHours) / 1000.0
@@ -436,17 +437,17 @@ fun LoadEditorBottomSheet(
         ) {
             Text(
                 text = if (existing == null) {
-                    AppStrings.t(language, "নতুন লোড যোগ করুন", "Add New Load")
+                    "নতুন আইটেম যোগ করুন"
                 } else {
-                    AppStrings.t(language, "লোড পরিবর্তন করুন", "Edit Load")
+                    "আইটেম পরিবর্তন করুন"
                 },
                 style = MaterialTheme.typography.headlineSmall
             )
 
-            // Quick add appliance list
+            // Quick add appliance list (one item at a time)
             if (existing == null) {
                 Text(
-                    text = "দ্রুত নির্বাচন করুন (Quick Add)",
+                    text = "আপনার বাসায় কি চলে? (একটি নির্বাচন করুন)",
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -463,11 +464,12 @@ fun LoadEditorBottomSheet(
                                 if (preset.isCustom) {
                                     nameBn = ""
                                     nameEn = ""
+                                    hoursText = ""
                                 } else {
                                     nameBn = preset.labelBn
                                     nameEn = preset.nameEn
                                     wattsText = preset.defaultWatts.toString()
-                                    hoursText = AppStrings.formatHours(preset.defaultHoursPerDay)
+                                    hoursText = preset.defaultHoursPerDay?.let { AppStrings.formatHours(it) } ?: ""
                                 }
                             },
                             label = {
@@ -482,9 +484,9 @@ fun LoadEditorBottomSheet(
                 }
             }
 
-            // Room selector
+            // Room selector (optional)
             Text(
-                text = "ঘর নির্বাচন করুন",
+                text = "ঘর নির্বাচন করুন (ঐচ্ছিক)",
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -531,7 +533,7 @@ fun LoadEditorBottomSheet(
             OutlinedTextField(
                 value = nameBn,
                 onValueChange = { nameBn = it },
-                label = { Text(AppStrings.t(language, "যন্ত্রের নাম (বাংলা)", "Name (Bangla)")) },
+                label = { Text("যন্ত্রের নাম (যেমন: ছোট ফ্যান, রাউটার)") },
                 singleLine = true,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -564,6 +566,25 @@ fun LoadEditorBottomSheet(
                 )
             }
 
+            Text(
+                text = "দিনে কতক্ষণ চলে? (ঘণ্টা)",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                quickHourOptions.forEach { h ->
+                    val label = AppStrings.formatHours(h)
+                    FilterChip(
+                        selected = hoursText.toDoubleOrNull() == h,
+                        onClick = { hoursText = label },
+                        label = { Text("$label ঘঃ") }
+                    )
+                }
+            }
+
             OutlinedTextField(
                 value = hoursText,
                 onValueChange = { raw ->
@@ -573,7 +594,7 @@ fun LoadEditorBottomSheet(
                     }
                 },
                 label = { Text("দিনে কতক্ষণ চলে (ঘণ্টা)") },
-                placeholder = { Text("উদাহরণ: 8, 5, 7") },
+                placeholder = { Text("যেমন: 8, 5, 6, 1") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 supportingText = {

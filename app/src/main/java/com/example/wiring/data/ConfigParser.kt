@@ -24,19 +24,30 @@ object ConfigParser {
             val supply = obj.optJSONObject("supply")
             val update = obj.optJSONObject("updateCheck")
             val langStr = obj.optString("defaultLanguage", "bn").lowercase()
+            val repoOwner = obj.optString("repoOwner", "tohid2025-cell")
+                .takeIf { it.isNotBlank() && !it.contains("<user>") } ?: "tohid2025-cell"
+            val repoName = obj.optString("repoName", "BD-Electrician-Wiring-Calculator")
+                .takeIf { it.isNotBlank() && !it.contains("<repo>") } ?: "BD-Electrician-Wiring-Calculator"
+            val branch = obj.optString("branch", "main").ifBlank { "main" }
+            val defaultBaseRaw = "https://raw.githubusercontent.com/$repoOwner/$repoName/$branch/config"
+            val defaultApkUrl = "https://github.com/$repoOwner/$repoName/releases/latest/download/app-release.apk"
+
             AppSettings(
-                repoOwner = obj.optString("repoOwner", "<user>"),
-                repoName = obj.optString("repoName", "<repo>"),
-                branch = obj.optString("branch", "main"),
+                repoOwner = repoOwner,
+                repoName = repoName,
+                branch = branch,
                 versionUrl = update?.optString("versionUrl")
-                    ?.takeIf { it.isNotBlank() }
-                    ?: "https://raw.githubusercontent.com/<user>/<repo>/main/config/version.json",
+                    ?.takeIf { it.isNotBlank() && !it.contains("<user>") && !it.contains("<repo>") }
+                    ?: "$defaultBaseRaw/version.json",
                 settingsUrl = update?.optString("settingsUrl")
-                    ?.takeIf { it.isNotBlank() }
-                    ?: "https://raw.githubusercontent.com/<user>/<repo>/main/config/settings.json",
+                    ?.takeIf { it.isNotBlank() && !it.contains("<user>") && !it.contains("<repo>") }
+                    ?: "$defaultBaseRaw/settings.json",
                 wiringRulesUrl = update?.optString("wiringRulesUrl")
-                    ?.takeIf { it.isNotBlank() }
-                    ?: "https://raw.githubusercontent.com/<user>/<repo>/main/config/wiring_rules.json",
+                    ?.takeIf { it.isNotBlank() && !it.contains("<user>") && !it.contains("<repo>") }
+                    ?: "$defaultBaseRaw/wiring_rules.json",
+                releaseApkUrl = update?.optString("releaseApkUrl")
+                    ?.takeIf { it.isNotBlank() && !it.contains("<user>") && !it.contains("<repo>") }
+                    ?: defaultApkUrl,
                 releaseApkAssetName = update?.optString("releaseApkAssetName")
                     ?.takeIf { it.isNotBlank() }
                     ?: "app-release.apk",
@@ -235,6 +246,15 @@ object ConfigParser {
         }
     }
 
+    fun decodeLoadsAllowEmpty(jsonStr: String): List<LoadItem> {
+        return try {
+            if (jsonStr.isBlank()) emptyList()
+            else parseLoadsArray(JSONArray(jsonStr))
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
     fun encodeRooms(rooms: List<Room>): String = encodeRoomsArray(rooms).toString()
 
     private fun encodeRoomsArray(rooms: List<Room>): JSONArray {
@@ -362,9 +382,9 @@ object ConfigParser {
             } else {
                 when (cat) {
                     LoadCategory.AC -> 8.0
-                    LoadCategory.FAN -> 10.0
+                    LoadCategory.FAN -> 8.0
                     LoadCategory.LIGHT -> 6.0
-                    LoadCategory.FRIDGE -> 24.0
+                    LoadCategory.FRIDGE -> 8.0
                     LoadCategory.SOCKET -> 1.0
                     LoadCategory.OTHER -> 2.0
                 }

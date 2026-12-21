@@ -103,10 +103,10 @@ class WiringRepository(private val context: Context) {
         context.wireGuideStore.edit { it[Keys.SAVED_ROOMS] = ConfigParser.encodeRooms(rooms) }
     }
 
-    suspend fun loadSavedLoads(fallback: List<LoadItem>): List<LoadItem> {
+    suspend fun loadSavedLoads(fallback: List<LoadItem> = emptyList()): List<LoadItem> {
         val json = context.wireGuideStore.data.map { it[Keys.SAVED_LOADS] }.first()
-        return if (!json.isNullOrBlank()) {
-            ConfigParser.decodeLoads(json) ?: fallback
+        return if (json != null) {
+            ConfigParser.decodeLoadsAllowEmpty(json)
         } else {
             fallback
         }

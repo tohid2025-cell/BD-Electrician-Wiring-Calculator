@@ -38,20 +38,21 @@ data class QuickAddPreset(
     val nameEn: String,
     val category: LoadCategory,
     val defaultWatts: Int,
-    val defaultHoursPerDay: Double,
+    val defaultHoursPerDay: Double?,
     val isCustom: Boolean = false
 )
 
 fun defaultQuickAddPresets(): List<QuickAddPreset> = listOf(
     QuickAddPreset("preset_ac", "AC", "Air Conditioner (AC)", LoadCategory.AC, 1500, 8.0),
-    QuickAddPreset("preset_fan", "ফ্যান", "Ceiling Fan", LoadCategory.FAN, 75, 10.0),
-    QuickAddPreset("preset_fridge", "ফ্রিজ", "Refrigerator / Fridge", LoadCategory.FRIDGE, 150, 24.0),
+    QuickAddPreset("preset_fan", "ফ্যান", "Ceiling Fan", LoadCategory.FAN, 75, 8.0),
+    QuickAddPreset("preset_small_fan", "ছোট ফ্যান", "Small Fan", LoadCategory.FAN, 35, 8.0),
+    QuickAddPreset("preset_fridge", "ফ্রিজ", "Refrigerator / Fridge", LoadCategory.FRIDGE, 150, 8.0),
     QuickAddPreset("preset_tv", "টিভি", "Television (TV)", LoadCategory.OTHER, 100, 5.0),
     QuickAddPreset("preset_pump", "পানির পাম্প", "Water Pump", LoadCategory.OTHER, 750, 1.0),
     QuickAddPreset("preset_geyser", "গিজার", "Water Geyser", LoadCategory.OTHER, 2000, 1.0),
-    QuickAddPreset("preset_microwave", "মাইক্রোওয়েভ", "Microwave Oven", LoadCategory.OTHER, 1200, 0.5),
+    QuickAddPreset("preset_microwave", "মাইক্রোওয়েভ", "Microwave Oven", LoadCategory.OTHER, 1200, 1.0),
     QuickAddPreset("preset_led", "LED লাইট", "LED Light", LoadCategory.LIGHT, 10, 6.0),
-    QuickAddPreset("preset_custom", "কাস্টম", "Custom Load", LoadCategory.OTHER, 100, 2.0, isCustom = true)
+    QuickAddPreset("preset_custom", "কাস্টম", "Custom Load", LoadCategory.OTHER, 100, null, isCustom = true)
 )
 
 data class LoadItem(
@@ -228,12 +229,13 @@ data class WiringRules(
 )
 
 data class AppSettings(
-    val repoOwner: String = "<user>",
-    val repoName: String = "<repo>",
+    val repoOwner: String = "tohid2025-cell",
+    val repoName: String = "BD-Electrician-Wiring-Calculator",
     val branch: String = "main",
-    val versionUrl: String = "https://raw.githubusercontent.com/<user>/<repo>/main/config/version.json",
-    val settingsUrl: String = "https://raw.githubusercontent.com/<user>/<repo>/main/config/settings.json",
-    val wiringRulesUrl: String = "https://raw.githubusercontent.com/<user>/<repo>/main/config/wiring_rules.json",
+    val versionUrl: String = "https://raw.githubusercontent.com/tohid2025-cell/BD-Electrician-Wiring-Calculator/main/config/version.json",
+    val settingsUrl: String = "https://raw.githubusercontent.com/tohid2025-cell/BD-Electrician-Wiring-Calculator/main/config/settings.json",
+    val wiringRulesUrl: String = "https://raw.githubusercontent.com/tohid2025-cell/BD-Electrician-Wiring-Calculator/main/config/wiring_rules.json",
+    val releaseApkUrl: String = "https://github.com/tohid2025-cell/BD-Electrician-Wiring-Calculator/releases/latest/download/app-release.apk",
     val releaseApkAssetName: String = "app-release.apk",
     val defaultLanguage: AppLanguage = AppLanguage.BN,
     val sanctionedLoadLimitW: Int = 5000,
